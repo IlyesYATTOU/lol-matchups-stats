@@ -1,4 +1,6 @@
-<h2>Partie de {{ game.duration }}{% if game.version %} <span class="note">· version {{ game.version }}</span>{% endif %}</h2>
+<section class="block">
+<h2 class="block-title">Global</h2>
+<h3>Partie de {{ game.duration }}{% if game.version %} <span class="note">· version {{ game.version }}</span>{% endif %}</h3>
 {% for team in game.teams %}
 <h3>{{ team.label }} · {{ 'Victoire' if team.win else 'Défaite' }}
   <span class="note">{{ team.kills }} kills · {{ '{:,}'.format(team.gold).replace(',', ' ') }} or</span></h3>
@@ -39,3 +41,5 @@
   </table>
   </div>
 </details>
+</section>
+{% include "_roles.html" %}

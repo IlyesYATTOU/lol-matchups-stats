@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ role_label }} · Parties perso · LoL Stats{% endblock %}
+
+{% macro champ(name) %}{% set c = champs.get((name or '')|lower) %}<span class="champ">{% if c %}<img src="{{ c.icon }}" alt="" width="24" height="24">{{ c.name }}{% else %}{{ name or '—' }}{% endif %}</span>{% endmacro %}
+
+{% macro num(value, digits, unit='') %}{% if value is none %}—{% else %}{{ '{:,.{}f}'.format(value, digits).replace(',', ' ') }}{{ unit }}{% endif %}{% endmacro %}
+
+{% macro group_table(title, head, rows) %}
+<div>
+  <h2>{{ title }}</h2>
+  <div class="scroll-x">
+  <table class="score">
+    <thead><tr><th>{{ head }}</th><th>Parties</th><th>Victoires</th><th>KDA</th><th>Vision /min</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr><td>{{ champ(r.name) }}</td><td>{{ r.games }}</td><td>{{ num(r.winrate, 0, ' %') }}</td><td>{{ num(r.kda, 2) }}</td><td>{{ num(r.vision_min, 2) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endmacro %}
+
+{% block content %}
+<h1>Parties perso</h1>
+{% include "_custom_tabs.html" %}
+{% if not players %}
+<p class="note">Aucune partie importée avec un {{ role_label|lower }} identifié. Importe des replays depuis l'onglet <a href="{{ url_for('custom_page') }}">Global</a>.</p>
+{% else %}
+<form class="role-pick" method="get">
+  <label for="player">{{ role_label }} de l'équipe alliée
+    <select id="player" name="player" onchange="this.form.submit()">
+      {% for p in players %}
+      <option value="{{ p.key }}" {% if p.key == selected %}selected{% endif %}>{{ p.name }}{% if p.tag %}#{{ p.tag }}{% endif %} ({{ p.games }} partie{{ 's' if p.games > 1 }})</option>
+      {% endfor %}
+    </select>
+  </label>
+  <noscript><button type="submit">Afficher</button></noscript>
+</form>
+
+<div class="cards">
+  <div class="card"><span>Parties</span><b>{{ stats.count }}</b></div>
+  <div class="card"><span>Victoires</span><b>{{ num(stats.winrate, 0, ' %') }}</b><span>{{ stats.wins }} V · {{ stats.count - stats.wins }} D</span></div>
+  <div class="card"><span>KDA</span><b>{{ num(stats.kda, 2) }}</b></div>
+</div>
+
+<h2>Moyennes par partie</h2>
+<div class="scroll-x">
+<table class="score compare">
+  <thead><tr><th>Stat</th><th>Notre {{ role_label|lower }}</th><th>{{ role_label }} adverse</th></tr></thead>
+  <tbody>
+  {% for m in stats.metrics %}
+    <tr><th scope="row">{{ m.label }}</th><td>{{ num(m.mine, m.digits, m.unit) }}</td><td>{{ num(m.theirs, m.digits, m.unit) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<div class="role-groups">
+  {{ group_table('Champions joués', 'Champion', stats.champions) }}
+  {{ group_table('Avec quel ADC', 'ADC allié', stats.partners) }}
+</div>
+
+<h2>Parties</h2>
+<div class="scroll-x">
+<table class="score">
+  <thead><tr><th>Résultat</th><th>Champion</th><th>ADC allié</th><th>{{ role_label }} adverse</th><th>K / D / A</th><th>Part. kills</th><th>Vision /min</th><th>Durée</th><th>Patch</th></tr></thead>
+  <tbody>
+  {% for g in stats.games %}
+    <tr><td class="{{ 'win' if g.win else 'loss' }}">{{ 'Victoire' if g.win else 'Défaite' }}</td>
+      <td>{{ champ(g.champion) }}</td><td>{{ champ(g.partner) }}</td><td>{{ champ(g.opponent) }}</td>
+      <td>{{ g.kills }} / {{ g.deaths }} / {{ g.assists }}</td><td>{{ num(g.kp, 0, ' %') }}</td>
+      <td>{{ num(g.vision_min, 2) }}</td><td>{{ g.duration }}</td><td>{{ g.patch or '—' }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

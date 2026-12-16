@@ -1,0 +1,45 @@
+{% set first_role = 'UTILITY' %}
+<section class="block roles-block" data-side="{{ allied }}" data-role="{{ first_role }}">
+<h2 class="block-title">Rôle</h2>
+<div class="pick"><span class="note">Mon équipe</span>
+  {% for team in game.teams %}
+  <button type="button" data-side="{{ team.id }}" aria-pressed="{{ 'true' if team.id == allied else 'false' }}">{{ team.label }}</button>
+  {% endfor %}
+</div>
+<div class="pick roles-pick">
+  {% for position, label in role_labels.items() %}
+  <button type="button" data-role="{{ position }}" aria-pressed="{{ 'true' if position == first_role else 'false' }}">{{ label }}</button>
+  {% endfor %}
+</div>
+
+{% for team_id, duels in roles.items() %}{% for duel in duels %}
+<div class="duel" data-for="{{ team_id }}-{{ duel.position }}" {% if team_id != allied or duel.position != first_role %}hidden{% endif %}>
+  <div class="versus">
+    {% for title, side in [('Notre ' + (role_labels[duel.position] if duel.position == 'BOTTOM' else role_labels[duel.position]|lower), duel.mine), ('En face', duel.theirs)] %}
+    {% if side %}{% set p = by_slot[side.slot] %}
+    <div class="card">
+      <span>{{ title }}</span>
+      <div class="who">{% if p.icon %}<img src="{{ p.icon }}" alt="" width="40" height="40">{% endif %}
+        <div><b>{{ p.champion }}</b><span>{{ p.name }}{% if p.tag %}#{{ p.tag }}{% endif %}</span></div></div>
+      <p>{{ p.kills }} / {{ p.deaths }} / {{ p.assists }} · niveau {{ p.level }}</p>
+      <div class="icons">{% for o in p.spells + p['items'] %}{% if o.icon %}<img src="{{ o.icon }}" alt="{{ o.name }}" title="{{ o.name }}" width="24" height="24">{% endif %}{% endfor %}</div>
+      {% if side.death_times %}<p class="note">Morts à {{ side.death_times|join(' · ') }}</p>{% endif %}
+    </div>
+    {% endif %}
+    {% endfor %}
+  </div>
+  <div class="scroll-x">
+  <table class="score compare">
+    <thead><tr><th>Stat</th><th>Notre {{ (role_labels[duel.position] if duel.position == 'BOTTOM' else role_labels[duel.position]|lower) }}</th><th>En face</th></tr></thead>
+    <tbody>
+    {% for m in duel.metrics %}
+      <tr><th scope="row">{{ m.label }}</th>
+      {% set digits = 0 if m.digits == 1 and 'minute' not in m.label else m.digits %}
+      {% for v in (m.mine, m.theirs) %}<td>{% if v is none %}—{% else %}{{ '{:,.{}f}'.format(v, digits).replace(',', ' ') }}{{ m.unit }}{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endfor %}{% endfor %}
+</section>

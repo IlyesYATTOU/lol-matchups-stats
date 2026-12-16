@@ -1,0 +1,4 @@
+<nav class="subnav" aria-label="Vues des parties perso">
+  <a href="{{ url_for('custom_page') }}" {% if request.endpoint == 'custom_page' %}aria-current="page"{% endif %}>Global</a>
+  <a href="{{ url_for('custom_support') }}" {% if request.endpoint == 'custom_support' %}aria-current="page"{% endif %}>Support</a>
+</nav>

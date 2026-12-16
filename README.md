@@ -26,6 +26,16 @@ lol_stats/
     └── index.html      # Interface (formulaire, résultats, popup)
 ```
 
+## Parties perso : import de replays
+
+Page `/custom`, ou en ligne de commande :
+
+```bash
+python import_replays.py "chemin/vers/Replays"
+```
+
+Tout le contenu est enregistré dans les tables `replay*` (compter environ la taille du fichier, soit 8 à 27 Mo par partie).
+
 ## Installation
 
 Python 3.10 ou plus récent.

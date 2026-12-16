@@ -10,8 +10,11 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import macro
+import replay_db
 import rofl
+import rofl_payload
 import scoreboard
+import team_stats
 
 CHAMPS = ["Aatrox", "Vi", "Ahri", "Kaisa", "Thresh", "Gwen", "LeeSin", "Zed", "Jinx", "Lulu"]
 
@@ -268,12 +271,110 @@ def test_tableau_des_scores():
     assert "MINIONS_KILLED" in fields and "Missions_X" not in fields and "PUUID" not in fields
 
 
-def test_route_import_sans_cle_api(monkeypatch):
+# ---------- contenu binaire et base ----------
+
+HERO = 0x400000AE
+DEATHS = [0, 1, 2, 3, 1, 2, 0, 1, 2, 4]
+
+
+def packet(time, packet_id, entity, payload=b"x", extra=False):
+    out = struct.pack("<Bf", 0x10, time) + (struct.pack("<f", time + 60) if extra else b"")
+    return out + struct.pack("<BHI", len(payload), packet_id, entity) + payload
+
+
+def record(chunk_id, stream, body, flag=False):
+    packed = rofl_payload.zstd.compress(body)
+    return struct.pack("<IBIII", chunk_id, 1, stream << 24, len(body), len(packed)) + (b"\x04" if flag else b"") + packed
+
+
+def make_replay_file(extra=False):
+    """Replay complet : un bloc de jeu avec un paquet 197 par mort et un paquet 204 par niveau gagné."""
+    stats = [{"SKIN": c, "TEAM": "100" if i < 5 else "200", "WIN": "Win" if i < 5 else "Fail",
+              "NUM_DEATHS": str(DEATHS[i]), "LEVEL": str(5 + i % 3), "PUUID": f"p{i}", "Missions_X": "1"}
+             for i, c in enumerate(CHAMPS)]
+    body = b"".join(packet(10.0 * i + n + 1, 197, HERO + i, extra=extra) for i in range(10) for n in range(DEATHS[i]))
+    body += b"".join(packet(200.0 + 10 * i + n, 204, HERO + i, extra=extra) for i in range(10) for n in range(4 + i % 3))
+    meta = json.dumps({"gameLength": 900_000, "lastGameChunkId": 1, "statsJson": json.dumps(stats)}).encode()
+    header = b"RIOT\x02\x00" + bytes(8) + b"\x0e16.24.846.9498"
+    return header + record(1, 1, body, flag=extra) + bytes(256) + meta + struct.pack("<I", len(meta))
+
+
+@pytest.mark.parametrize("extra", [False, True])
+def test_import_complet_en_base(tmp_path, extra):
+    data = make_replay_file(extra)
+    conn = replay_db.connect(str(tmp_path / "t.db"))
+    res = replay_db.import_replay(conn, data, "EUW1-7234567890.rofl")
+    assert res["new"] and res["deaths"] == sum(DEATHS) and res["level_ups"] == sum(4 + i % 3 for i in range(10))
+    first = conn.execute("SELECT slot, time_s FROM replay_events WHERE kind='death' ORDER BY time_s").fetchone()
+    assert tuple(first) == (1, 11.0)
+    assert conn.execute("SELECT COUNT(*) FROM replay_stats WHERE name='Missions_X'").fetchone()[0] == 10
+    assert conn.execute("SELECT entity_id FROM replay_players WHERE slot=3").fetchone()[0] == HERO + 3
+    assert replay_db.rebuild_file(conn, res["replay_id"]) == data
+    assert not replay_db.import_replay(conn, data, "copie.rofl")["new"]
+    assert conn.execute("SELECT COUNT(*) FROM replays").fetchone()[0] == 1
+    conn.execute("DELETE FROM replays")
+    for table in ("replay_players", "replay_stats", "replay_events", "replay_chunks", "replay_packet_counts"):
+        assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+
+
+def test_fichier_tronque_rien_en_base(tmp_path):
+    conn = replay_db.connect(str(tmp_path / "t.db"))
+    with pytest.raises(rofl.RoflError):
+        replay_db.import_replay(conn, make_replay_file()[500:], "a.rofl")
+    assert conn.execute("SELECT COUNT(*) FROM replays").fetchone()[0] == 0
+
+
+def test_route_import_sans_cle_api(monkeypatch, tmp_path):
     import app as web
+    monkeypatch.setattr(web, "DB_PATH", str(tmp_path / "t.db"))
     monkeypatch.setattr(web.ddragon, "get_assets", lambda: {"champions": {}, "items": {}, "spells": {}})
-    data = make_rofl2()
     client = web.app.test_client()
-    res = client.post("/api/custom", data={"head": (io.BytesIO(data), "head"), "tail": (io.BytesIO(data), "tail")})
+    res = client.post("/api/custom", data={"file": (io.BytesIO(make_replay_file()), "EUW1-7234567890.rofl")})
     assert res.status_code == 200 and "Équipe bleue" in res.get_json()["html"]
-    bad = client.post("/api/custom", data={"head": (io.BytesIO(b"nope"), "head")})
+    bad = client.post("/api/custom", data={"file": (io.BytesIO(b"nope"), "a.rofl")})
     assert bad.status_code == 400
+
+
+def test_morts_le_type_le_plus_precoce_est_retenu():
+    stats = [{"NUM_DEATHS": str(n), "LEVEL": "1"} for n in DEATHS]
+    times = {pid: {HERO + i: {100.0 * i + n + late for n in range(DEATHS[i])} for i in range(10)}
+             for pid, late in ((602, 10), (1242, 0))}
+    base, events = rofl_payload.find_events(times, stats)
+    assert base == HERO and {e["packet_id"] for e in events} == {1242}
+
+
+def test_menu_support_cumule_le_joueur_choisi(tmp_path):
+    conn = replay_db.connect(str(tmp_path / "t.db"))
+    positions = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"]
+    for n, (win, deaths) in enumerate((("Win", 2), ("Fail", 4))):
+        rid = conn.execute(
+            "INSERT INTO replays (sha256, file_name, file_size, game_id, game_length_ms, packets_decoded, imported_at,"
+            " header, signature, metadata_json) VALUES (?, 'a.rofl', 1, ?, 1200000, 1, 0, x'', x'', '{}')",
+            (str(n), n)).lastrowid
+        for slot in range(10):
+            conn.execute("INSERT INTO replay_players (replay_id, slot, puuid, riot_name, champion, team, position, win)"
+                         " VALUES (?,?,?,?,?,?,?,?)", (rid, slot, f"p{slot}", f"J{slot}", CHAMPS[slot],
+                                                       100 if slot < 5 else 200, positions[slot % 5], win == "Win"))
+        conn.executemany("INSERT INTO replay_stats VALUES (?,?,?,?)",
+                         [(rid, 4, "NUM_DEATHS", str(deaths)), (rid, 4, "ASSISTS", "6"), (rid, 4, "VISION_SCORE", "40"),
+                          (rid, 0, "CHAMPIONS_KILLED", "12")])
+    conn.commit()
+
+    assert [p["key"] for p in team_stats.players(conn, "UTILITY")] == ["p4", "p9"]
+    s = team_stats.role_stats(conn, "p4", "UTILITY")
+    assert (s["count"], s["wins"], s["winrate"], s["kda"]) == (2, 1, 50, 2)
+    by_label = {m["label"]: m for m in s["metrics"]}
+    assert by_label["Participation aux kills"]["mine"] == 50
+    assert by_label["Score de vision par minute"] == {**by_label["Score de vision par minute"], "mine": 2, "theirs": 0}
+    assert by_label["Morts avant 14 min"]["mine"] is None  # aucune mort horodatée : inconnu, pas zéro
+    assert s["partners"][0]["name"] == "Kaisa" and s["champions"][0]["name"] == "Thresh"
+    assert team_stats.role_stats(conn, "inconnu", "UTILITY") is None
+    conn.close()
+
+
+def test_bloc_role_apres_import():
+    conn = replay_db.connect(":memory:")
+    result = replay_db.import_replay(conn, make_replay_file(), "EUW1-7234567890.rofl")
+    roles = team_stats.game_roles(conn, result["replay_id"])
+    assert set(roles) == {100, 200} and team_stats.allied_team(conn, result["replay_id"]) in (100, 200)
+    conn.close()

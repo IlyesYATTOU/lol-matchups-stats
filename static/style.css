@@ -183,3 +183,24 @@ table.score .who small { color: #9fb0c3; }
 table.score .icons { display: flex; gap: 2px; }
 #cResult details { margin-top: 20px; }
 #cResult summary { cursor: pointer; margin-bottom: 8px; }
+.subnav { display: flex; gap: 20px; border-bottom: 1px solid #22303f; margin: -4px 0 20px; }
+.subnav a { padding: 8px 2px; font-size: .9rem; color: #9fb0c3; text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.subnav a:hover { color: #e6e6e6; }
+.subnav a[aria-current="page"] { color: #e6e6e6; border-bottom-color: #c89b3c; }
+.role-pick { display: block; max-width: 420px; }
+.champ { display: inline-flex; align-items: center; gap: 6px; }
+.champ img { border-radius: 4px; }
+table.compare { width: auto; min-width: min(560px, 100%); }
+.role-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 20px; }
+.block { border: 1px solid #22303f; border-radius: 10px; padding: 16px; margin-top: 20px; }
+.block-title { margin: 0 0 8px; font-size: 1.2rem; color: #c89b3c; }
+.pick { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.pick button { background: #1a2330; color: #9fb0c3; border: 1px solid #2c3a4d; padding: 6px 16px; font-size: .9rem; }
+.pick button[aria-pressed="true"] { background: #c89b3c; border-color: #c89b3c; color: #111; }
+.duel[hidden] { display: none; }
+.versus { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.versus .card { flex: 1; min-width: 260px; }
+.versus .card .who { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
+.versus .card .who b { font-size: 1.1rem; margin: 0; }
+.versus .card .who img, .versus .icons img { border-radius: 4px; }
+.versus .icons { display: flex; gap: 3px; flex-wrap: wrap; }

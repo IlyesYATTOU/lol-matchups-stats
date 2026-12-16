@@ -97,3 +97,18 @@ Question (humain) : peux-tu fournir un `.rofl` d'une partie personnalisée ?
 ### 2026-12-16 · claude · Page « Parties perso » (/custom)
 Fait : import d'un .rofl sans clé API (`scoreboard.py`, `custom.html`, `custom.js`), tag `RIOT_ID_TAG_LINE` corrigé, `.claude/launch.json` ajouté. 33 tests OK ; vérifié dans le navigateur avec un vrai replay (file non identifiée).
 Reste : essai avec un replay de partie personnalisée ; rien n'est stocké en base (étapes 2 à 4 du plan).
+
+### 2026-12-16 · claude · Stockage complet des replays
+Décision : tables `replay*` (`replay_db.py`), séparées du crawler ; les blocs d'origine sont conservés (≈ taille du fichier, ~1,2 Go pour 66).
+Fait : ROFL2 découpé entièrement (second flottant par paquet depuis 16.23). Contenu des paquets brouillé par patch, non décodé. Morts : recoupement avec NUM_DEATHS (65/66) ; niveaux (33/66). Vérifié sur une base temporaire.
+Reste : expliquer les niveaux manquants ; l'exploitation des données (affichage, stats) est à définir.
+
+### 2026-12-16 · claude · Menu Support des parties perso
+Fait : `/custom/support` (`team_stats.py`) : stats cumulées du support choisi, face au support adverse, champions, ADC partenaire, liste des parties. Le replay ne dit pas quelle équipe est la nôtre : on choisit le joueur (par défaut le plus fréquent). 38 tests OK ; vérifié sur la base temporaire des 66 replays.
+Reste : Top, Jungle, Mid, ADC (`_role_page` et `custom_role.html` sont génériques ; les stats affichées sont à adapter par rôle).
+
+### 2026-12-16 · claude · Blocs « Global » et « Rôle » après import
+Décision (humain) : après l import, la page affiche « Global » (tableaux des scores) puis « Rôle » (duel Top/Jungle/Mid/ADC/Support sur CETTE partie). Équipe alliée supposée = celle du joueur le plus souvent vu dans la base, modifiable par un bouton. 39 tests OK ; vérifié dans le navigateur sur une base temporaire.
+
+### 2026-12-16 · claude · Cahier des charges du script de relecture
+Décision (humain) : d'abord le cahier des charges (`docs/cahier-des-charges.md`), pas de code pour le script pour l'instant.

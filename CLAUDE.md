@@ -24,7 +24,11 @@ Pas de suite de tests pour l'instant. Si tu en ajoutes (pytest), mocke l'API Rio
 | `db.py` | Schéma SQLite, insertion, requêtes de matchups |
 | `crawl_service.py` | Collecte en tâche de fond (thread), pilotée par l'interface |
 | `rofl.py` | Lecture minimale d'un `.rofl` (métadonnées + identifiant de partie), jamais les positions |
+| `rofl_payload.py` | Contenu binaire ROFL2 (blocs zstd, paquets) ; morts et niveaux retrouvés par recoupement avec le score |
+| `replay_db.py` | Tables `replay*` : tout le contenu des replays importés (fichier reconstructible à l'octet près) |
+| `import_replays.py` | CLI d'import d'un fichier ou d'un dossier de replays |
 | `scoreboard.py` | Tableau des scores d'un replay importé (page Parties perso) |
+| `team_stats.py`, `templates/custom_role.html` | Menus par rôle de « Parties perso » (`/custom/support`) : stats cumulées d'un joueur face au même rôle adverse |
 | `templates/custom.html`, `static/custom.js` | Outil « Parties perso » (`/custom`) : import d'un `.rofl`, sans clé API |
 | `macro.py` | Positions/événements d'une partie depuis la timeline Riot (page Rofl2Macro) |
 | `ddragon.py` | Champions, items, sorts et derniers patchs via Data Dragon (sans clé) |

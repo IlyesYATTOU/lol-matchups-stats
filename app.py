@@ -14,8 +14,10 @@ import db
 import crawl_service
 import ddragon
 import macro
+import replay_db
 import rofl
 import scoreboard
+import team_stats
 from riot_client import PLATFORM_LABELS, REGION_BY_PLATFORM, RiotAuthError, RiotClient, RiotError, estimate_seconds
 
 app = Flask(__name__)
@@ -255,6 +257,7 @@ def duo(adc, sup):
 
 MATCH_ID_RE = re.compile(r"^(?:([A-Za-z]{2,4}\d?)[-_])?(\d{6,12})$")
 READ_LIMIT = 2 * 1024 * 1024
+REPLAY_LIMIT = 100 * 1024 * 1024
 
 
 @app.route("/macro")
@@ -314,22 +317,48 @@ def custom_page():
     return render_template("custom.html")
 
 
+@app.route("/custom/support")
+def custom_support():
+    """Stats cumulées du support allié (choisi dans la liste) sur les replays importés."""
+    return _role_page("UTILITY")
+
+
+def _role_page(position):
+    conn = replay_db.connect(DB_PATH)
+    try:
+        players = team_stats.players(conn, position)
+        wanted = request.args.get("player")
+        selected = next((p["key"] for p in players if p["key"] == wanted), players[0]["key"] if players else None)
+        stats = team_stats.role_stats(conn, selected, position) if selected else None
+    finally:
+        conn.close()
+    return render_template("custom_role.html", role_label=POSITION_LABEL[position], players=players, selected=selected,
+                           stats=stats, champs=ddragon.get_assets()["champions"] if stats else {})
+
+
 @app.route("/api/custom", methods=["POST"])
 def custom_import():
-    """Renvoie le tableau des scores (fragment HTML) d'un replay envoyé par son début et sa fin."""
-    if "head" not in request.files:
+    """Enregistre un replay complet en base et renvoie son tableau des scores (fragment HTML)."""
+    request.max_content_length = REPLAY_LIMIT  # seule route qui reçoit un fichier entier
+    upload = request.files.get("file")
+    if upload is None:
         return jsonify({"ok": False, "message": "Choisis un fichier .rofl."}), 400
+    conn = replay_db.connect(DB_PATH)
     try:
-        replay = rofl.parse_rofl(
-            request.files["head"].read(READ_LIMIT),
-            request.files["tail"].read(READ_LIMIT) if "tail" in request.files else b"",
-            request.form.get("filename", ""))
+        result = replay_db.import_replay(conn, upload.read(), upload.filename or "replay.rofl")
     except rofl.RoflError as exc:
         return jsonify({"ok": False, "message": str(exc)}), 400
-    if not replay["players"]:
-        return jsonify({"ok": False, "message": "Ce replay ne contient aucune statistique de joueur."}), 422
-    game = scoreboard.build(replay, ddragon.get_assets())
-    return jsonify({"ok": True, "html": render_template("_scoreboard.html", game=game)})
+    else:
+        roles = team_stats.game_roles(conn, result["replay_id"])
+        allied = team_stats.allied_team(conn, result["replay_id"])
+    finally:
+        conn.close()
+    game = scoreboard.build(result["replay"], ddragon.get_assets())
+    status = "Enregistrée" if result["new"] else "Déjà en base"
+    message = f"{status} : {result['deaths']} morts et {result['level_ups']} montées de niveau horodatées."
+    return jsonify({"ok": True, "message": message, "html": render_template(
+        "_scoreboard.html", game=game, roles=roles, allied=allied, role_labels=POSITION_LABEL,
+        by_slot={p["slot"]: p for p in game["columns"]})})
 
 
 @app.route("/api/key", methods=["POST"])

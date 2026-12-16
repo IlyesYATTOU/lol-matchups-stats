@@ -2,15 +2,16 @@
 {% block title %}Parties perso · LoL Stats{% endblock %}
 {% block content %}
 <h1>Parties perso</h1>
-<p class="note lead-note">Importe un replay <code>.rofl</code> pour voir les statistiques de fin de partie des joueurs.</p>
+{% include "_custom_tabs.html" %}
+<p class="note lead-note">Importe un replay <code>.rofl</code> pour enregistrer tout son contenu et voir les statistiques des joueurs.</p>
 <form class="macro-load" id="cForm">
   <label>Replay (.rofl)
-    <input type="file" id="cFile" accept=".rofl" required>
+    <input type="file" id="cFile" accept=".rofl" multiple required>
   </label>
   <button type="submit" id="cBtn">Importer</button>
 </form>
-<p class="note">Les replays se trouvent en général dans <code>Documents\League of Legends\Replays</code>. Le fichier n'est pas enregistré.</p>
-<p class="note" id="cMsg" role="status"></p>
+<p class="note">Les replays se trouvent en général dans <code>Documents\League of Legends\Replays</code>. Tout le contenu est enregistré dans la base locale (compter environ la taille du fichier). Plusieurs fichiers peuvent être choisis.</p>
+<div class="note" id="cMsg" role="status"></div>
 <section id="cResult"></section>
 {% endblock %}
 

@@ -2,6 +2,8 @@
 
 Rédigé le 2026-12-16. Aucun code de l'application n'a été modifié.
 
+> **Mise à jour (même jour)** : les blocs du fichier se décompressent (zstd) et se découpent en paquets. Les heures des morts (65 replays sur 66) et les montées de niveau (33 sur 66) se retrouvent par recoupement avec le score final. La mention « pas de chronologie » ci-dessous n'est donc plus exacte pour ces deux données. Étapes 1 et 2 faites (`rofl_payload.py`, `replay_db.py`).
+
 ## 1. Ce qui a été vérifié sur de vrais fichiers
 
 66 replays EUW de `Documents/League of Legends/Replays`. La file (classée, normale, personnalisée) n'apparaît pas dans les métadonnées : **aucun n'est identifié comme une partie personnalisée**.

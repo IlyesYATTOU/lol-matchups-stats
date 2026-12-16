@@ -24,6 +24,7 @@ def _player(p, minutes, assets):
     gold = _int(s, "GOLD_EARNED")
     spell_ids = [_int(s, "SUMMONER_SPELL_1"), _int(s, "SUMMONER_SPELL_2")]
     return {
+        "slot": p.get("slot"),
         "stats": s,
         "champion": champ["name"] if champ else (p["champion"] or "—"),
         "icon": champ["icon"] if champ else None,
@@ -44,7 +45,7 @@ def _player(p, minutes, assets):
 
 def build(replay, assets):
     minutes = replay["game_length_ms"] / 60000
-    players = [_player(p, minutes, assets) for p in replay["players"]]
+    players = [_player({**p, "slot": slot}, minutes, assets) for slot, p in enumerate(replay["players"])]
     teams = []
     for team_id in sorted({p["team"] for p in players}):
         members = sorted((p for p in players if p["team"] == team_id),
@@ -54,6 +55,7 @@ def build(replay, assets):
             p["kp"] = 100 * (p["kills"] + p["assists"]) / total_kills if total_kills else 0
         raw = [x for x in replay["players"] if x["team"] == team_id]
         teams.append({
+            "id": int(team_id) if str(team_id).isdigit() else team_id,
             "label": TEAM_LABEL.get(team_id, f"Équipe {team_id}"), "players": members,
             "win": any(str(x["stats"].get("WIN")) == "Win" for x in raw),
             "kills": total_kills, "gold": sum(p["gold"] for p in members),
