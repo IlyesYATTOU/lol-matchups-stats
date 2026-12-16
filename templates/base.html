@@ -12,6 +12,7 @@
     <a class="brand" href="{{ url_for('home') }}">LoL Stats</a>
     <nav aria-label="Outils">
       <a href="{{ url_for('tools_2v2') }}" {% if request.endpoint in ('tools_2v2', 'duo') %}aria-current="page"{% endif %}>2v2 Tools</a>
+      <a href="{{ url_for('macro_page') }}" {% if request.endpoint == 'macro_page' %}aria-current="page"{% endif %}>Rofl2Macro</a>
     </nav>
     <div class="nav-end">
       {% if authed %}<a href="{{ url_for('logout') }}">Changer de clé API</a>{% endif %}

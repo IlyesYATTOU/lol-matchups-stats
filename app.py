@@ -13,9 +13,12 @@ import config
 import db
 import crawl_service
 import ddragon
+import macro
+import rofl
 from riot_client import PLATFORM_LABELS, REGION_BY_PLATFORM, RiotAuthError, RiotClient, RiotError, estimate_seconds
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 6 * 1024 * 1024  # seuls le début et la fin d'un .rofl sont envoyés
 # Secret de session persistant (généré une fois dans .env).
 app.secret_key = config.get_secret_key()
 
@@ -247,6 +250,61 @@ def duo(adc, sup):
         enemy_adc_c=_champ(assets, filters["enemy_adc"]) if filters["enemy_adc"] else None,
         enemy_sup_c=_champ(assets, filters["enemy_sup"]) if filters["enemy_sup"] else None,
     )
+
+
+MATCH_ID_RE = re.compile(r"^(?:([A-Za-z]{2,4}\d?)[-_])?(\d{6,12})$")
+READ_LIMIT = 2 * 1024 * 1024
+
+
+@app.route("/macro")
+def macro_page():
+    return render_template("macro.html", locked=not is_authed(), regions=region_options({}))
+
+
+@app.route("/api/macro", methods=["POST"])
+def macro_load():
+    """Identifie la partie (replay ou identifiant saisi) puis renvoie positions et événements depuis l'API Riot."""
+    if not is_authed():
+        return jsonify({"ok": False, "message": "Non authentifié."}), 401
+    form = request.form
+    replay = None
+    if "head" in request.files:
+        try:
+            replay = rofl.parse_rofl(
+                request.files["head"].read(READ_LIMIT),
+                request.files["tail"].read(READ_LIMIT) if "tail" in request.files else b"",
+                form.get("filename", ""))
+        except rofl.RoflError as exc:
+            return jsonify({"ok": False, "message": str(exc)}), 400
+
+    hint, game_id = None, None
+    manual = (form.get("match_id") or "").strip()
+    if manual:
+        m = MATCH_ID_RE.match(manual)
+        if not m:
+            return jsonify({"ok": False, "message": "Identifiant invalide : attendu EUW1_1234567890 ou 1234567890."}), 400
+        hint, game_id = (m.group(1) or "").lower() or None, int(m.group(2))
+    elif replay and replay["game_id"]:
+        hint, game_id = replay["platform_hint"], replay["game_id"]
+    if game_id is None:
+        return jsonify({"ok": False, "need_match_id": True, "message":
+                        "Identifiant de partie introuvable dans ce replay : saisis-le ci-dessous (ex. EUW1_1234567890)."}), 422
+
+    chosen = form.get("platform", "")
+    platform = chosen if chosen in REGION_BY_PLATFORM else hint if hint in REGION_BY_PLATFORM else PLATFORM
+    match_id = f"{platform.upper()}_{game_id}"
+    try:
+        client = RiotClient(config.get_api_key(), platform)
+        data = macro.build_macro(client, match_id, replay, ddragon.get_assets())
+    except macro.MacroError as exc:
+        return jsonify({"ok": False, "message": str(exc)}), 404
+    except RiotAuthError as exc:
+        return jsonify({"ok": False, "message": str(exc)}), 401
+    except RiotError as exc:
+        return jsonify({"ok": False, "message": f"Erreur Riot : {exc}"}), 502
+    data["map"] = ddragon.map_url()
+    data["source"] = (replay or {}).get("game_id_source") if not manual else "saisie manuelle"
+    return jsonify({"ok": True, **data})
 
 
 @app.route("/api/key", methods=["POST"])

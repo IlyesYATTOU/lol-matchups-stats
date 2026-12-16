@@ -98,3 +98,9 @@ def patch_window_start(n=3, now=None):
     (+3 jours de marge). Sert uniquement à borner la recherche : le patch exact est vérifié sur chaque partie.
     """
     return int((now or time.time()) - (n * DAYS_PER_PATCH + 3) * 86400)
+
+
+def map_url():
+    """Minimap de la Faille de l'invocateur (512×512) ; None si la version est inconnue."""
+    version = get_champions()["version"]
+    return f"{BASE}/cdn/{version}/img/map/map11.png" if version else None

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Rofl2Macro · LoL Stats{% endblock %}
+{% block content %}
+<h1>Rofl2Macro</h1>
+<p class="note lead-note">Charge un replay <code>.rofl</code> pour voir les déplacements des dix joueurs sur la carte, minute par minute.</p>
+
+{% if not locked %}
+<form class="macro-load" id="mForm">
+  <label>Replay (.rofl)
+    <input type="file" id="mFile" accept=".rofl">
+  </label>
+  <label>Région
+    <select id="mPlatform">
+      <option value="">Auto (nom du fichier)</option>
+      {% for key, label, _ in regions %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>ou identifiant de partie
+    <input type="text" id="mMatchId" placeholder="EUW1_1234567890" autocomplete="off">
+  </label>
+  <button type="submit" id="mBtn">Charger</button>
+</form>
+<p class="note" id="mMsg" role="status"></p>
+<p class="note">Seuls le début et la fin du fichier sont lus, et uniquement pour reconnaître la partie. Les positions viennent de la timeline
+  de Riot : une position par minute, les trajets entre deux minutes sont interpolés (ce ne sont pas des trajectoires exactes).
+  Une partie personnalisée ou trop ancienne n'est pas disponible chez Riot.</p>
+
+<section class="viewer" id="viewer" hidden>
+  <div class="viewer-main">
+    <div class="hud" id="hud" aria-live="off">
+      <div class="hud-team blue"><b id="hBlueKills">0</b><span class="lbl">kills</span><span id="hBlueGold" class="gold">0</span><small id="hBlueExtra"></small></div>
+      <div class="hud-center"><span id="hClock" class="big-clock">00:00</span><span id="hDiff" class="diff">écart d'or : 0</span></div>
+      <div class="hud-team red"><b id="hRedKills">0</b><span class="lbl">kills</span><span id="hRedGold" class="gold">0</span><small id="hRedExtra"></small></div>
+    </div>
+    <div class="map-wrap"><canvas id="mapCanvas" width="960" height="960" aria-label="Carte des déplacements"></canvas></div>
+    <div class="controls">
+      <button type="button" id="mPlay" aria-label="Lecture">Lecture</button>
+      <input type="range" id="mTime" min="0" max="0" step="1000" value="0" aria-label="Temps de la partie">
+      <span id="mClock" class="clock">00:00</span>
+      <label class="inline">Vitesse
+        <select id="mSpeed" aria-label="Vitesse de lecture">
+          <option value="1">× 1 (temps réel)</option><option value="2">× 2</option><option value="5" selected>× 5</option>
+          <option value="10">× 10</option><option value="15">× 15</option><option value="30">× 30</option><option value="60">× 60</option>
+        </select>
+      </label>
+      <label class="inline"><input type="checkbox" id="mTrails" checked> Traînées</label>
+      <label class="inline"><input type="checkbox" id="mEvents" checked> Événements</label>
+    </div>
+    <p class="note">Non disponibles : les timers des camps de jungle et le moment où chaque ultime est lancé. L'API de Riot ne
+      fournit ni les camps tués ni les lancers de sorts, et le contenu du replay n'est pas exploitable. Le rang d'ultime (●) indique
+      seulement combien de niveaux de l'ultime sont appris. Les rappels (B) sont estimés à partir des achats d'objets : l'anneau
+      bleu clair marque la canalisation de 8 s, avec une précision de quelques secondes.</p>
+  </div>
+  <aside class="side">
+    <section class="objectives" id="objectives"></section>
+    <div class="roster" id="roster"></div>
+  </aside>
+</section>
+{% endif %}
+
+{% include '_keymodal.html' %}
+{% endblock %}
+
+{% block scripts %}
+{% if not locked %}<script src="{{ url_for('static', filename='macro.js') }}"></script>{% endif %}
+{% endblock %}

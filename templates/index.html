@@ -173,15 +173,7 @@
 {% endif %}
 {% endif %}
 
-<div class="overlay" id="keyOverlay" {% if not locked %}hidden{% endif %}>
-  <form class="modal" id="keyForm" autocomplete="off">
-    <h2>Clé API Riot</h2>
-    <p class="note">Saisis ta clé de développement (RGAPI-…). Elle est vérifiée auprès de Riot avant l'accès à l'app.</p>
-    <input type="password" id="keyInput" placeholder="RGAPI-xxxxxxxx" required>
-    <button type="submit" id="keyBtn">Vérifier la clé</button>
-    <p class="msg" id="keyMsg" role="alert"></p>
-  </form>
-</div>
+{% include '_keymodal.html' %}
 {% endblock %}
 
 {% block scripts %}
@@ -267,35 +259,5 @@
     $('cStop').addEventListener('click', async () => { await fetch('/api/crawl/stop', { method: 'POST' }); pollCrawl(); });
     refreshEstimate(); pollCrawl();
   }
-
-  document.getElementById('keyForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById('keyBtn');
-    const msg = document.getElementById('keyMsg');
-    const key = document.getElementById('keyInput').value.trim();
-    btn.disabled = true;
-    msg.className = 'msg';
-    msg.textContent = 'Vérification auprès de Riot…';
-    try {
-      const r = await fetch('/api/key', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key }),
-      });
-      const data = await r.json();
-      if (data.ok) {
-        msg.className = 'msg ok';
-        msg.textContent = data.message;
-        location.reload();
-        return;
-      }
-      msg.className = 'msg err';
-      msg.textContent = data.message;
-    } catch (err) {
-      msg.className = 'msg err';
-      msg.textContent = 'Erreur réseau : ' + err;
-    }
-    btn.disabled = false;
-  });
 </script>
 {% endblock %}

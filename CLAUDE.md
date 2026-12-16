@@ -23,9 +23,12 @@ Pas de suite de tests pour l'instant. Si tu en ajoutes (pytest), mocke l'API Rio
 | `crawler.py` | CLI de collecte des parties |
 | `db.py` | Schéma SQLite, insertion, requêtes de matchups |
 | `crawl_service.py` | Collecte en tâche de fond (thread), pilotée par l'interface |
+| `rofl.py` | Lecture minimale d'un `.rofl` (métadonnées + identifiant de partie), jamais les positions |
+| `macro.py` | Positions/événements d'une partie depuis la timeline Riot (page Rofl2Macro) |
 | `ddragon.py` | Champions, items, sorts et derniers patchs via Data Dragon (sans clé) |
 | `templates/base.html` | Layout commun + navbar (un lien par outil) |
 | `templates/home.html` | Accueil minimal (`/`) |
+| `templates/macro.html`, `static/macro.js` | Outil « Rofl2Macro » (`/macro`) : carte animée des déplacements |
 | `templates/index.html`, `duo.html` | Outil « 2v2 Tools » (`/2v2`, `/2v2/duo/<adc>/<sup>`) |
 | `static/` | `style.css` (partagé), `combo.js` (sélecteur de champion) |
 

@@ -70,3 +70,21 @@ Rappel sécurité : `is_authed()` accepte tout visiteur tant que la clé du `.en
 Décision : `templates/base.html` (navbar : marque + un lien par outil + « Changer de clé API » si connecté). `/` = accueil quasi vide (`home.html`) ; l'ancien outil est sous `/2v2` (endpoint `tools_2v2`) et `/2v2/duo/<adc>/<sup>` (endpoint `duo`). Les routes `/api/*` ne changent pas. Les anciennes URLs `/` avec paramètres et `/duo/...` ne redirigent pas.
 À faire pour un nouvel outil : page qui étend `base.html`, une route, un lien dans `<nav>` (état actif via `request.endpoint`).
 Piège de test : ne jamais appeler `/logout` sur la vraie app, il supprime `RIOT_API_KEY` du `.env` (le monkeypatcher).
+
+### 2026-12-16 · claude · Rofl2Macro (`/macro`)
+Décision : le `.rofl` ne sert qu'à IDENTIFIER la partie (métadonnées JSON + identifiant). Les positions viennent de la timeline match-v5 (1 point/minute, interpolé côté navigateur) : la charge utile du replay est chiffrée/compressée dans un format réseau propre à chaque patch, non exploitable ici. Événements (kills, objectifs, bâtiments) tirés de la même timeline.
+Décision : le navigateur n'envoie que le 1er et le dernier Mo du fichier. Identifiant de partie : en-tête (ancienne disposition, accepté seulement si la durée colle aux métadonnées) > nom du fichier (`EUW1-123….rofl`) > saisie manuelle. La région vient du choix de l'utilisateur, sinon du nom du fichier, sinon `RIOT_PLATFORM`.
+Limites connues : testé uniquement sur des fichiers synthétiques (aucun vrai `.rofl` disponible) ; rendu canvas non testé dans un navigateur ; parties custom ou trop anciennes absentes de l'API.
+Refactor : popup de clé API extrait dans `templates/_keymodal.html`.
+
+### 2026-12-16 · claude · Rofl2Macro : HUD, timers d'objectifs, vitesses
+Décision : bandeau HUD (temps de jeu, kills, or total, écart d'or, tours, dragons par équipe) ; kills crédités à l'équipe du tueur, ou adverse de la victime si exécution (`killerId` 0). Or interpolé entre deux minutes.
+Décision : timers dragon / ancestral / Héraut / larves / Baron calculés côté navigateur à partir des morts d'objectifs (timeline) et de `macro.RULES` (secondes, saison 2026, guides tiers : à ajuster par patch, libellé affiché sous le panneau). Vitesses ×1 à ×60, défaut ×5.
+Non faisable avec les données Riot : timers des camps de jungle (aucun événement de camp tué) et moment de lancer des ultimes (aucun événement de sort lancé ; le contenu du replay est illisible). Seul le rang d'ultime appris (`SKILL_LEVEL_UP` slot 4) est affiché.
+Test : logique du HUD vérifiée avec Node et un faux DOM sur une partie simulée (âme, ancestral, Baron) ; pas de test dans un vrai navigateur.
+
+### 2026-12-16 · claude · Rofl2Macro : rappels (touche B)
+Décision : la timeline Riot n'a pas d'événement de rappel. `macro.detect_recalls` les déduit des achats (`ITEM_PURCHASED/SOLD/UNDO`, possibles seulement à la base) : arrivée ≈ 1er achat − 3 s, début = arrivée − 8 s (canalisation), départ ≈ dernier achat + 4 s. Ignorés : achats avant 1:30 et achats dans les 75 s après une mort (on peut acheter en étant mort). Précision de quelques secondes.
+Décision : côté navigateur, le joueur reste immobile pendant la canalisation (anneau pulsant + arc de progression), saute à la fontaine à l'arrivée (éclat), sans interpolation ni trait vers la base (traînées échantillonnées, crayon levé aux téléportations), puis repart.
+Non fait : morts/réapparitions (trait droit jusqu'à la base inchangé) ; un rappel interrompu ou sans achat n'est pas détecté.
+Piège de test Node : le contexte canvas factice voit 2 arcs par icône (clip + contour).

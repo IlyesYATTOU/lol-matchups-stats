@@ -14,6 +14,7 @@ venv/
 *.db
 *.db-journal
 *.sqlite*
+*.rofl
 
 # Éditeurs / OS
 .idea/
