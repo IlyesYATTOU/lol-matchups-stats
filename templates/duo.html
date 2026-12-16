@@ -1,19 +1,14 @@
+{% extends "base.html" %}
 {% from '_macros.html' import champ, slot %}
-<!doctype html>
-<html lang="fr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ detail.adc_c.name }} + {{ detail.sup_c.name }} · LoL Matchups</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
-<a class="back" href="{{ url_for('index', tier=filters.tier, patch=filters.patch or '') }}">← Retour aux duos</a>
+{% block title %}{{ detail.adc_c.name }} + {{ detail.sup_c.name }} · 2v2 Tools{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('tools_2v2', tier=filters.tier, patch=filters.patch or '', platform=filters.platform or '') }}">← Retour aux duos</a>
 
 <div class="duo-head">
   <img class="ic" src="{{ detail.adc_c.icon }}" alt="">
   <img class="ic" src="{{ detail.sup_c.icon }}" alt="">
   <h1>{{ detail.adc_c.name }} + {{ detail.sup_c.name }}</h1>
+  <span class="note">{{ region_label }} · {{ patch_label }}</span>
 </div>
 
 {% set base = detail.base %}{% set mu = detail.matchup %}
@@ -37,6 +32,7 @@
   <form method="get">
     <input type="hidden" name="tier" value="{{ filters.tier }}">
     <input type="hidden" name="patch" value="{{ filters.patch or '' }}">
+    <input type="hidden" name="platform" value="{{ filters.platform or '' }}">
     {% for field, label in (('enemy_adc', 'ADC ennemi'), ('enemy_sup', 'Support ennemi')) %}
     <label>{{ label }}
       <div class="combo" data-name="{{ field }}" data-value="{{ filters[field] or '' }}">
@@ -46,12 +42,56 @@
     </label>
     {% endfor %}
     <button type="submit">Appliquer</button>
-    {% if mu.active %}<a class="reset" href="{{ url_for('duo', adc=adc, sup=sup, tier=filters.tier, patch=filters.patch or '') }}">Réinitialiser</a>{% endif %}
+    {% if mu.active %}<a class="reset" href="{{ url_for('duo', adc=adc, sup=sup, tier=filters.tier, patch=filters.patch or '', platform=filters.platform or '') }}">Réinitialiser</a>{% endif %}
   </form>
   {% if mu.active and mu.games == 0 %}
     <p class="note">Aucune partie de ce duo contre cette botlane : les statistiques ci-dessous sont vides.</p>
   {% elif mu.active and mu.games < 10 %}
     <p class="note">Échantillon faible ({{ mu.games }} partie(s)) : prenez ces chiffres avec prudence.</p>
+  {% endif %}
+</section>
+
+{% set tl = detail.timeline %}
+<section class="timeline">
+  <h2>Évolution de la partie contre le duo ennemi{% if mu.active %} <span class="note">(botlane choisie)</span>{% endif %}</h2>
+  {% if not tl.gold and not tl.games %}
+    <p class="note">Aucune timeline pour ces parties. Lancez une collecte : elle récupère l'or et les kills minute par minute (1 requête Riot de plus par partie).</p>
+  {% else %}
+  <p class="note">Écart d'or = or du duo (ADC + support) moins or du duo ennemi (ADC + support). Moyenne sur les parties disposant de la timeline.</p>
+  <div class="roles">
+    <div class="role">
+      <h3>Écart d'or moyen</h3>
+      <table>
+        <thead><tr><th>Minute</th><th>Écart moyen</th><th>En avance</th><th>Parties</th></tr></thead>
+        <tbody>{% for g in tl.gold %}
+          <tr><td>{{ g.minute }}</td>
+            <td class="{{ 'win' if g.avg > 0 else 'loss' }}">{{ "%+d"|format(g.avg|round|int) }} or</td>
+            <td>{{ "%.0f"|format(g.ahead_pct) }} %</td><td>{{ g.n }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+      {% set ah, be = tl.win_if_ahead.ahead, tl.win_if_ahead.behind %}
+      <p class="note">
+        À 15 min : winrate quand le duo est <b>en avance</b> {% if ah.winrate is not none %}<b class="{{ 'win' if ah.winrate >= 50 else 'loss' }}">{{ "%.0f"|format(ah.winrate) }} %</b> ({{ ah.games }} parties){% else %}— (aucune partie){% endif %},
+        <b>en retard</b> {% if be.winrate is not none %}<b class="{{ 'win' if be.winrate >= 50 else 'loss' }}">{{ "%.0f"|format(be.winrate) }} %</b> ({{ be.games }} parties){% else %}— (aucune partie){% endif %}.
+      </p>
+    </div>
+    <div class="role">
+      <h3>KDA avant / après 15 min</h3>
+      <table>
+        <thead><tr><th>Joueur</th><th>Avant 15 min</th><th>Après 15 min</th></tr></thead>
+        <tbody>
+        {% for key, label in (('a', 'ADC (duo)'), ('ea', 'ADC ennemi'), ('s', 'Support (duo)'), ('es', 'Support ennemi')) %}
+          {% set k = tl.kda[key] %}
+          <tr class="{{ 'lane' if key in ('a', 's') }}"><td>{{ label }}</td>
+          {% for ph in (k.early, k.late) %}
+            <td>{% if ph %}{{ "%.1f"|format(ph.k) }} / {{ "%.1f"|format(ph.d) }} / {{ "%.1f"|format(ph.a) }} <span class="note">({{ "%.2f"|format(ph.kda) }})</span>{% else %}—{% endif %}</td>
+          {% endfor %}</tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <p class="note">Moyennes par partie sur {{ tl.games }} partie(s) avec timeline ; le ratio est (K+A)/D. « Après 15 min » = totaux de la partie moins ce qui s'est passé avant 15:00.</p>
+    </div>
+  </div>
   {% endif %}
 </section>
 
@@ -105,7 +145,7 @@
     <thead><tr><th>Botlane ennemie</th><th>Parties</th><th>Winrate du duo</th></tr></thead>
     <tbody>{% for e in detail.enemies %}
       <tr onclick="location.href=this.querySelector('a').href">
-        <td><a class="pair" href="{{ url_for('duo', adc=adc, sup=sup, tier=filters.tier, patch=filters.patch or '', enemy_adc=e.adc, enemy_sup=e.sup) }}">{{ champ(e.adc_c) }}<i>+</i>{{ champ(e.sup_c) }}</a></td>
+        <td><a class="pair" href="{{ url_for('duo', adc=adc, sup=sup, tier=filters.tier, patch=filters.patch or '', platform=filters.platform or '', enemy_adc=e.adc, enemy_sup=e.sup) }}">{{ champ(e.adc_c) }}<i>+</i>{{ champ(e.sup_c) }}</a></td>
         <td>{{ e.games }}</td>
         <td class="{{ 'win' if e.winrate >= 50 else 'loss' }}">{{ "%.0f"|format(e.winrate) }} %</td></tr>
     {% endfor %}</tbody>
@@ -113,8 +153,9 @@
 </section>
 {% endif %}
 {% endif %}
+{% endblock %}
 
+{% block scripts %}
 <script>window.CHAMPS = {{ champs|tojson }};</script>
 <script src="{{ url_for('static', filename='combo.js') }}"></script>
-</body>
-</html>
+{% endblock %}

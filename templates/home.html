@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}LoL Stats{% endblock %}
+{% block content %}
+<section class="home">
+  <h1>LoL Stats</h1>
+  <p class="lead">Statistiques tirées des parties ranked solo des joueurs Master+.</p>
+  <ul class="tools">
+    <li>
+      <a href="{{ url_for('tools_2v2') }}">
+        <span class="tool-name">2v2 Tools</span>
+        <span class="tool-desc">Matchups et duos ADC / support</span>
+      </a>
+    </li>
+  </ul>
+</section>
+{% endblock %}

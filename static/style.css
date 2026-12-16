@@ -1,4 +1,4 @@
-  body { font-family: system-ui, sans-serif; background: #0f1419; color: #e6e6e6; margin: 0; padding: 24px; }
+  body { font-family: system-ui, sans-serif; background: #0f1419; color: #e6e6e6; margin: 0; }
   h1 { margin: 0 0 16px; font-size: 1.6rem; }
   form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;
          background: #1a2330; padding: 16px; border-radius: 10px; }
@@ -17,7 +17,7 @@
   .loss { color: #ff6b6b; font-weight: 600; }
   .note { color: #9fb0c3; font-size: .85rem; line-height: 1.4; }
   code { background: #1a2330; padding: 2px 5px; border-radius: 4px; }
-  .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .7); display: flex;
+  .overlay { z-index: 50; position: fixed; inset: 0; background: rgba(0, 0, 0, .7); display: flex;
              align-items: center; justify-content: center; padding: 16px; }
   .overlay[hidden] { display: none; }
   .modal { display: block; background: #1a2330; padding: 24px; border-radius: 12px; width: min(420px, 100%); }
@@ -92,3 +92,34 @@
 .bar-cell { min-width: 90px; }
 .bar-cell .mini { height: 6px; background: #0f1419; border-radius: 3px; overflow: hidden; }
 .bar-cell .mini > div { height: 100%; background: #c89b3c; }
+
+.timeline { margin: 24px 0; }
+.timeline h2 { margin: 0 0 6px; font-size: 1.2rem; }
+
+.crawl .regions { flex-wrap: wrap; max-width: 520px; }
+.crawl .regions span, .crawl .tiers span { white-space: nowrap; }
+
+/* ----- navbar ----- */
+.nav { border-bottom: 1px solid #22303f; background: #0f1419; position: sticky; top: 0; z-index: 20; }
+.nav-in { display: flex; align-items: center; gap: 32px; max-width: 1400px; margin: 0 auto; padding: 0 24px; height: 52px; }
+.nav a { font-size: .9rem; text-decoration: none; }
+.brand { color: #e6e6e6; font-weight: 600; letter-spacing: .01em; }
+.nav nav { display: flex; gap: 24px; height: 100%; }
+.nav nav a { display: flex; align-items: center; color: #9fb0c3; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.nav nav a:hover { color: #e6e6e6; }
+.nav nav a[aria-current="page"] { color: #e6e6e6; border-bottom-color: #c89b3c; }
+.nav-end { margin-left: auto; }
+.nav-end a { color: #9fb0c3; }
+.nav-end a:hover { color: #e6e6e6; }
+.page { max-width: 1400px; margin: 0 auto; padding: 24px; }
+.lead-note { margin: -8px 0 16px; }
+
+/* ----- accueil ----- */
+.home { padding-top: 12vh; max-width: 560px; }
+.home h1 { font-size: 1.9rem; font-weight: 600; margin: 0 0 8px; }
+.home .lead { color: #9fb0c3; margin: 0 0 40px; line-height: 1.5; }
+.tools { list-style: none; margin: 0; padding: 0; border-top: 1px solid #22303f; }
+.tools a { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 14px 2px;
+           border-bottom: 1px solid #22303f; text-decoration: none; color: #e6e6e6; font-size: 1rem; }
+.tools a:hover .tool-name { color: #c89b3c; }
+.tool-desc { color: #9fb0c3; font-size: .9rem; }

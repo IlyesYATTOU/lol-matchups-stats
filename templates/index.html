@@ -1,15 +1,9 @@
+{% extends "base.html" %}
 {% from '_macros.html' import champ, slot %}
-<!doctype html>
-<html lang="fr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LoL · Matchups Master+</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
-<h1>Matchups Master+ · ranked solo</h1>
-{% if not locked %}<a href="/logout">Changer de clé API</a>{% endif %}
+{% block title %}2v2 Tools · LoL Stats{% endblock %}
+{% block content %}
+<h1>2v2 Tools</h1>
+<p class="note lead-note">Matchups et duos ADC / support, parties ranked solo Master+.</p>
 
 {% if not locked %}
 <section class="crawl" id="crawl">
@@ -17,9 +11,12 @@
   <div class="row" id="crawlForm">
     <label>Joueurs par palier <input type="number" id="cPlayers" min="1" max="300" value="100"></label>
     <label>Parties par joueur <input type="number" id="cMatches" min="1" max="100" value="20"></label>
+    <label class="tiers regions">Régions {% for key, label, _ in all_regions %}<span><input type="checkbox" class="cRegion" value="{{ key }}" {% if key == 'euw1' %}checked{% endif %}> {{ label }}</span>{% endfor %}</label>
     <label class="tiers">{% for key, label in tiers %}<span><input type="checkbox" class="cTier" value="{{ key }}" checked> {{ label }}</span>{% endfor %}</label>
+    <label class="tiers"><span><input type="checkbox" id="cLast3" checked> Seulement les 3 derniers patchs{% if recent %} ({{ recent|join(', ') }}){% endif %}</span></label>
     <button type="button" id="cStart">Lancer la collecte</button>
     <button type="button" id="cStop" class="stop" hidden>Arrêter</button>
+    <button type="button" id="cPurge" class="stop" title="Supprime les parties des patchs plus anciens que les 3 derniers">Purger les anciens patchs</button>
   </div>
   <p class="note" id="cEstimate"></p>
   <div class="bar"><div id="cBar"></div></div>
@@ -34,11 +31,18 @@
       {% endfor %}
     </select>
   </label>
+  <label>Région
+    <select name="platform">
+      <option value="">Toutes</option>
+      {% for key, label, n in regions %}
+        <option value="{{ key }}" {% if filters.platform == key %}selected{% endif %}>{{ label }} ({{ n }})</option>
+      {% endfor %}
+    </select>
+  </label>
   <label>Patch
     <select name="patch">
-      <option value="">Tous</option>
-      {% for p in patches %}
-        <option value="{{ p }}" {% if filters.patch == p %}selected{% endif %}>{{ p }}</option>
+      {% for value, label in patches %}
+        <option value="{{ value }}" {% if (filters.patch or '') == value %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
   </label>
@@ -68,7 +72,7 @@
         <tbody>
         {% for d in duos[key] %}
           <tr onclick="location.href=this.querySelector('a').href">
-            <td><a class="pair" href="{{ url_for('duo', adc=d.adc, sup=d.sup, tier=filters.tier, patch=filters.patch or '') }}">
+            <td><a class="pair" href="{{ url_for('duo', adc=d.adc, sup=d.sup, tier=filters.tier, patch=filters.patch or '', platform=filters.platform or '') }}">
               {{ champ(d.adc_c) }}<i>+</i>{{ champ(d.sup_c) }}</a></td>
             <td>{{ d.games }}</td>
             <td>{{ "%.1f"|format(d.pickrate) }} %</td>
@@ -108,7 +112,7 @@
   {% if result.matches %}
   <table>
     <thead>
-      <tr><th></th><th>Date</th><th>Patch</th><th>Palier</th><th>Côté</th><th>Alliés (ADC / Sup)</th>
+      <tr><th></th><th>Date</th><th>Région</th><th>Patch</th><th>Palier</th><th>Côté</th><th>Alliés (ADC / Sup)</th>
           <th>Ennemis (ADC / Sup)</th><th>Résultat</th><th>Durée</th></tr>
     </thead>
     {% for m in result.matches %}
@@ -116,6 +120,7 @@
       <tr class="m" tabindex="0" aria-expanded="false" title="Voir la draft complète">
         <td><span class="chev">▸</span></td>
         <td>{{ m.date }}</td>
+        <td>{{ m.platform }}</td>
         <td>{{ m.patch }}</td>
         <td>{{ m.tier }}</td>
         <td>{{ m.side }}</td>
@@ -125,7 +130,7 @@
         <td>{{ m.duration }}</td>
       </tr>
       <tr class="detail" hidden>
-        <td colspan="9">
+        <td colspan="10">
           <div class="teams">
           {% for team_id, team_name in ((100, 'Équipe bleue'), (200, 'Équipe rouge')) %}
             {% set players = m.draft[team_id] %}
@@ -177,7 +182,9 @@
     <p class="msg" id="keyMsg" role="alert"></p>
   </form>
 </div>
+{% endblock %}
 
+{% block scripts %}
 <script>window.CHAMPS = {{ champs|tojson }};</script>
 <script src="{{ url_for('static', filename='combo.js') }}"></script>
 <script>
@@ -201,6 +208,7 @@
   };
   const crawlParams = () => new URLSearchParams([
     ['players', $('cPlayers').value], ['matches', $('cMatches').value],
+    ...[...document.querySelectorAll('.cRegion:checked')].map(c => ['platform', c.value]),
     ...[...document.querySelectorAll('.cTier:checked')].map(c => ['tier', c.value]),
   ]);
   async function refreshEstimate() {
@@ -214,7 +222,7 @@
     const d = await (await fetch('/api/crawl/status')).json();
     if (!d.ok) return;
     const active = d.status === 'running' || d.status === 'stopping';
-    $('cStart').disabled = active; $('cStop').hidden = !active; $('cStop').disabled = d.status === 'stopping';
+    $('cStart').disabled = active; $('cPurge').disabled = active; $('cStop').hidden = !active; $('cStop').disabled = d.status === 'stopping';
     const s = d.stats || {};
     const b = d.backfill || {};
     const ratio = d.phase === 'backfill' && b.total ? b.done / b.total
@@ -223,6 +231,7 @@
     let txt = d.message || 'Aucune collecte en cours.';
     if (active) txt += d.eta_seconds != null ? ` · temps restant estimé : ${fmt(d.eta_seconds)}` : '';
     if (s.errors) txt += ` · ${s.errors} erreur(s)`;
+    if (s.other_patch) txt += ` · ${s.other_patch} hors patchs ciblés (ignorées)`;
     if (d.total_matches) txt += ` · ${d.total_matches} parties en base`;
     $('cStatus').textContent = txt;
     $('cStatus').className = 'note' + (d.status === 'error' ? ' err' : '');
@@ -231,14 +240,29 @@
   }
   if ($('crawl')) {
     ['cPlayers', 'cMatches'].forEach(i => $(i).addEventListener('input', refreshEstimate));
-    document.querySelectorAll('.cTier').forEach(c => c.addEventListener('change', refreshEstimate));
+    document.querySelectorAll('.cTier, .cRegion').forEach(c => c.addEventListener('change', refreshEstimate));
     $('cStart').addEventListener('click', async () => {
       const r = await fetch('/api/crawl/start', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ players: +$('cPlayers').value, matches: +$('cMatches').value,
+                               platforms: [...document.querySelectorAll('.cRegion:checked')].map(c => c.value),
+                               last_patches: $('cLast3').checked,
                                tiers: [...document.querySelectorAll('.cTier:checked')].map(c => c.value) }) });
       const d = await r.json();
       if (!d.ok) $('cStatus').textContent = d.message;
       pollCrawl();
+    });
+    $('cPurge').addEventListener('click', async () => {
+      const pv = await (await fetch('/api/purge/preview')).json();
+      if (!pv.ok) { $('cStatus').textContent = pv.message; return; }
+      if (!pv.matches) { $('cStatus').textContent = `Rien à purger : toute la base est dans les 3 derniers patchs (${pv.keep.join(', ')}).`; return; }
+      const detail = Object.entries(pv.old).map(([p, n]) => `${p} : ${n}`).join(', ');
+      if (!confirm(`Supprimer définitivement ${pv.matches} parties (${detail}) ?\nOn garde ${pv.keep.join(', ')}. Cette action est irréversible.`)) return;
+      $('cPurge').disabled = true;
+      const r = await fetch('/api/purge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true }) });
+      const d = await r.json();
+      if (!d.ok) { $('cStatus').textContent = d.message; $('cPurge').disabled = false; return; }
+      $('cStatus').textContent = `${d.matches} parties supprimées (patchs conservés : ${d.keep.join(', ')}).`;
+      setTimeout(() => location.reload(), 1500);
     });
     $('cStop').addEventListener('click', async () => { await fetch('/api/crawl/stop', { method: 'POST' }); pollCrawl(); });
     refreshEstimate(); pollCrawl();
@@ -274,5 +298,4 @@
     btn.disabled = false;
   });
 </script>
-</body>
-</html>
+{% endblock %}

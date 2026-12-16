@@ -4,6 +4,7 @@ L'accès est protégé par une clé API Riot saisie dans un popup : elle est vé
 auprès de Riot, puis une session signée est ouverte dans le navigateur.
 """
 import os
+import re
 from urllib.parse import quote
 
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
@@ -12,7 +13,7 @@ import config
 import db
 import crawl_service
 import ddragon
-from riot_client import RiotAuthError, RiotClient, RiotError, estimate_seconds
+from riot_client import PLATFORM_LABELS, REGION_BY_PLATFORM, RiotAuthError, RiotClient, RiotError, estimate_seconds
 
 app = Flask(__name__)
 # Secret de session persistant (généré une fois dans .env).
@@ -39,7 +40,8 @@ def read_filters(args):
     tier = args.get("tier", "master")
     return {
         "tier": tier if tier in db.TIER_RANK else "master",
-        "patch": args.get("patch") or None,
+        "patch": args.get("patch") or None,  # brut : "", "last3" ou "16.24"
+        "platform": args.get("platform") if args.get("platform") in REGION_BY_PLATFORM else None,
         "ally_adc": args.get("ally_adc") or None,
         "ally_sup": args.get("ally_sup") or None,
         "enemy_adc": args.get("enemy_adc") or None,
@@ -80,6 +82,35 @@ def dpm_url(name, tag):
         return None
     return DPM_URL.format(name=quote(name, safe=""), tag=quote(tag, safe="")) if tag else \
         "https://dpm.lol/" + quote(name, safe="")
+
+
+def recent_patches(conn=None):
+    """3 derniers patchs du jeu (Data Dragon) ; à défaut, les 3 plus récents présents en base."""
+    return ddragon.get_recent_patches(3) or (db.patches(conn)[:3] if conn else [])
+
+
+def resolve_patch(raw, recent):
+    """Valeur du formulaire -> filtre SQL : None (tous), "16.24" ou liste des 3 derniers patchs."""
+    if raw == "last3":
+        return recent or None
+    return raw if raw and re.fullmatch(r"\d+\.\d+", raw) else None
+
+
+def patch_options(conn, recent):
+    """[(valeur, libellé)] : « Tous », « 3 derniers patchs » puis chacun de ces 3 patchs avec son nombre de parties."""
+    counts = db.patch_counts(conn)
+    opts = [("", "Tous les patchs")]
+    if recent:
+        opts.append(("last3", f"3 derniers patchs ({sum(counts.get(p, 0) for p in recent)})"))
+        opts += [(p, f"{p} ({counts.get(p, 0)})") for p in recent]
+    return opts
+
+
+def region_options(stored):
+    """[(clé plateforme, libellé, nb de parties)] : celles en base si `stored`, sinon toutes les régions connues."""
+    if stored:
+        return [(k.lower(), PLATFORM_LABELS.get(k.lower(), k), n) for k, n in stored.items()]
+    return [(k, PLATFORM_LABELS.get(k, k), 0) for k in sorted(REGION_BY_PLATFORM, key=lambda k: PLATFORM_LABELS.get(k, k))]
 
 
 POSITION_LABEL = {"TOP": "Top", "JUNGLE": "Jungle", "MIDDLE": "Mid", "BOTTOM": "ADC", "UTILITY": "Support"}
@@ -139,27 +170,45 @@ def decorate(result):
     return result
 
 
+@app.context_processor
+def nav_context():
+    """Variable utilisée par la navbar (sans appel réseau : seule la session est lue)."""
+    return {"authed": bool(session.get("authed"))}
+
+
 @app.route("/")
-def index():
+def home():
+    return render_template("home.html")
+
+
+@app.route("/2v2")
+def tools_2v2():
     if not is_authed():
         return render_template("index.html", locked=True, tiers=TIERS, slots=SLOTS,
                                champs=[], patches=[],
-                               filters=read_filters({}), result=None, total=0, duos=None)
+                               filters=read_filters({}), result=None, total=0, duos=None, recent=[],
+                               regions=[], all_regions=region_options({}))
 
     filters = read_filters(request.args)
     conn = db.connect(DB_PATH)
     try:
         total = db.count_matches(conn)
-        patches = db.patches(conn)
+        recent = recent_patches(conn)
+        patches = patch_options(conn, recent)
+        patch_filter = resolve_patch(filters["patch"], recent)
+        stored = db.platforms(conn)  # {"EUW1": n, "KR": n}
         submitted = "tier" in request.args  # le formulaire envoie toujours le palier
         result = None
         duos = None
         if total:
-            duos = decorate_duos(db.duo_leaderboard(conn, db.TIER_RANK[filters["tier"]], filters["patch"]))
+            duos = decorate_duos(db.duo_leaderboard(
+                conn, db.TIER_RANK[filters["tier"]], patch_filter, platform=filters["platform"]))
         if submitted and total:
             result = db.search_matchups(conn, {
-                **{k: filters[k] for k in ("ally_adc", "ally_sup", "enemy_adc", "enemy_sup", "patch")},
+                **{k: filters[k] for k in ("ally_adc", "ally_sup", "enemy_adc", "enemy_sup")},
+                "patch": patch_filter,
                 "min_tier": db.TIER_RANK[filters["tier"]],
+                "platform": filters["platform"],
             })
             decorate(result)
     finally:
@@ -169,27 +218,31 @@ def index():
     return render_template(
         "index.html",
         locked=False, tiers=TIERS, slots=SLOTS, champs=champs, patches=patches,
-        filters=filters, result=result, total=total, duos=duos,
+        filters=filters, result=result, total=total, duos=duos, recent=recent,
+        regions=region_options(stored), all_regions=region_options({}),
     )
 
 
-@app.route("/duo/<adc>/<sup>")
+@app.route("/2v2/duo/<adc>/<sup>")
 def duo(adc, sup):
     """Page d'un duo ADC + support : builds, sorts, dégâts, et adaptation à une botlane ennemie."""
     if not is_authed():
-        return redirect(url_for("index"))
+        return redirect(url_for("tools_2v2"))  # affiche le popup de clé API
     filters = read_filters(request.args)
     conn = db.connect(DB_PATH)
     try:
-        detail = db.duo_detail(conn, adc, sup, db.TIER_RANK[filters["tier"]], filters["patch"],
-                               filters["enemy_adc"], filters["enemy_sup"])
-        patches = db.patches(conn)
+        recent = recent_patches(conn)
+        patches = patch_options(conn, recent)
+        detail = db.duo_detail(conn, adc, sup, db.TIER_RANK[filters["tier"]], resolve_patch(filters["patch"], recent),
+                               filters["enemy_adc"], filters["enemy_sup"], platform=filters["platform"])
     finally:
         conn.close()
     assets = ddragon.get_assets()
     detail = decorate_duo_detail(detail, adc, sup)
     return render_template(
         "duo.html", adc=adc, sup=sup, detail=detail, filters=filters, tiers=TIERS, patches=patches,
+        patch_label=dict(patches).get(filters["patch"] or "", filters["patch"] or "Tous les patchs"),
+        region_label=PLATFORM_LABELS.get(filters["platform"], "Toutes les régions") if filters["platform"] else "Toutes les régions",
         champs=ddragon.get_champions()["champions"],
         enemy_adc_c=_champ(assets, filters["enemy_adc"]) if filters["enemy_adc"] else None,
         enemy_sup_c=_champ(assets, filters["enemy_sup"]) if filters["enemy_sup"] else None,
@@ -215,15 +268,58 @@ def _int_arg(data, name, default, lo, hi):
         return default
 
 
+@app.route("/api/patches")
+def patches_info():
+    if not is_authed():
+        return jsonify({"ok": False}), 401
+    return jsonify({"ok": True, "recent": ddragon.get_recent_patches(3)})
+
+
+@app.route("/api/purge/preview")
+def purge_preview():
+    """Ce qu'une purge supprimerait : parties des patchs autres que les 3 derniers."""
+    if not is_authed():
+        return jsonify({"ok": False}), 401
+    keep = ddragon.get_recent_patches(3)
+    if not keep:
+        return jsonify({"ok": False, "message": "Impossible de déterminer les 3 derniers patchs (Data Dragon injoignable)."}), 503
+    conn = db.connect(DB_PATH)
+    try:
+        old = db.old_patch_counts(conn, keep)
+    finally:
+        conn.close()
+    return jsonify({"ok": True, "keep": keep, "old": old, "matches": sum(old.values())})
+
+
+@app.route("/api/purge", methods=["POST"])
+def purge():
+    if not is_authed():
+        return jsonify({"ok": False}), 401
+    if not (request.get_json(silent=True) or {}).get("confirm"):
+        return jsonify({"ok": False, "message": "Confirmation manquante."}), 400
+    if crawl_job.status()["status"] in ("running", "stopping"):
+        return jsonify({"ok": False, "message": "Une collecte est en cours : arrête-la avant de purger."}), 409
+    keep = ddragon.get_recent_patches(3)
+    if not keep:
+        return jsonify({"ok": False, "message": "Impossible de déterminer les 3 derniers patchs : purge annulée."}), 503
+    conn = db.connect(DB_PATH)
+    try:
+        result = db.purge_old_patches(conn, keep)
+    finally:
+        conn.close()
+    return jsonify({"ok": True, "keep": keep, **result})
+
+
 @app.route("/api/crawl/estimate")
 def crawl_estimate():
     """Durée maximale prévue (aucune partie déjà connue, aucun joueur déjà scanné)."""
     if not is_authed():
         return jsonify({"ok": False}), 401
     tiers = [t for t in request.args.getlist("tier") if t in db.TIER_RANK] or list(db.TIER_RANK)
+    platforms = [p for p in request.args.getlist("platform") if p in REGION_BY_PLATFORM] or [PLATFORM]
     players = _int_arg(request.args, "players", 100, 1, crawl_service.MAX_PLAYERS_PER_TIER)
     matches = _int_arg(request.args, "matches", 20, 1, crawl_service.MAX_MATCHES_PER_PLAYER)
-    n = crawl_service.estimate_requests(len(tiers), players, matches)
+    n = crawl_service.estimate_requests(len(tiers), players, matches, len(platforms))
     return jsonify({"ok": True, "requests": n, "seconds": int(estimate_seconds(n))})
 
 
@@ -235,7 +331,8 @@ def crawl_start():
     tiers = [t for t in data.get("tiers", []) if t in db.TIER_RANK] or list(db.TIER_RANK)
     players = _int_arg(data, "players", 100, 1, crawl_service.MAX_PLAYERS_PER_TIER)
     matches = _int_arg(data, "matches", 20, 1, crawl_service.MAX_MATCHES_PER_PLAYER)
-    ok, message = crawl_job.start(PLATFORM, tiers, players, matches)
+    platforms = list(dict.fromkeys(p for p in data.get("platforms", []) if p in REGION_BY_PLATFORM)) or [PLATFORM]
+    ok, message = crawl_job.start(platforms, tiers, players, matches, last_patches=3 if data.get("last_patches") else 0)
     return jsonify({"ok": ok, "message": message}), (200 if ok else 409)
 
 
@@ -259,7 +356,7 @@ def logout():
     crawl_job.stop()
     config.remove_env_var("RIOT_API_KEY")
     session.clear()
-    return redirect(url_for("index"))
+    return redirect(url_for("home"))
 
 
 if __name__ == "__main__":

@@ -67,7 +67,7 @@ Le crawler peut être relancé à tout moment : les parties déjà connues ne so
 python app.py
 ```
 
-Puis ouvre [http://127.0.0.1:5000](http://127.0.0.1:5000).
+Puis ouvre [http://127.0.0.1:5000](http://127.0.0.1:5000) : l'accueil liste les outils, « 2v2 Tools » (`/2v2`) contient la recherche de matchups, les duos ADC / support et la collecte des parties.
 
 À l'ouverture, un popup demande la clé API Riot (sauf si `.env` en contient déjà une valide). Elle est vérifiée auprès de Riot : si elle est refusée, le popup l'indique. Une fois validée, elle est enregistrée dans `.env` et les filtres apparaissent. « Changer de clé API » la retire de `.env`.
 

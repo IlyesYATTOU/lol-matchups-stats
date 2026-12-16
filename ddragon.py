@@ -62,3 +62,39 @@ def get_assets():
         if not _assets["data"]:
             return {"champions": {}, "items": {}, "spells": {}}
     return _assets["data"]
+
+
+_patch_cache = {"at": 0.0, "data": []}
+PATCH_TTL = 3600
+DAYS_PER_PATCH = 14
+
+
+def get_recent_patches(n=3):
+    """Les n derniers patchs, du plus récent au plus ancien : ["16.24", "16.23", "16.22"].
+
+    Source : liste des versions de Data Dragon (16.24.1 -> patch 16.24). Liste vide si le réseau échoue.
+    """
+    now = time.time()
+    if not _patch_cache["data"] or now - _patch_cache["at"] > PATCH_TTL:
+        try:
+            versions = requests.get(f"{BASE}/api/versions.json", timeout=5).json()
+            patches = []
+            for v in versions:
+                major_minor = ".".join(v.split(".")[:2])
+                if major_minor not in patches and all(x.isdigit() for x in major_minor.split(".")):
+                    patches.append(major_minor)
+                if len(patches) >= 10:
+                    break
+            _patch_cache.update(at=now, data=patches)
+        except (requests.RequestException, ValueError, AttributeError):
+            pass
+    return _patch_cache["data"][:n]
+
+
+def patch_window_start(n=3, now=None):
+    """Timestamp (secondes) avant lequel aucune partie des n derniers patchs ne peut exister.
+
+    Un patch dure environ 14 jours ; le plus ancien des n commence au plus n×14 jours avant maintenant
+    (+3 jours de marge). Sert uniquement à borner la recherche : le patch exact est vérifié sur chaque partie.
+    """
+    return int((now or time.time()) - (n * DAYS_PER_PATCH + 3) * 86400)

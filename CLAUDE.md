@@ -22,7 +22,12 @@ Pas de suite de tests pour l'instant. Si tu en ajoutes (pytest), mocke l'API Rio
 | `riot_client.py` | Client API Riot + limitation de débit (20 req/s, 100 req/2 min) |
 | `crawler.py` | CLI de collecte des parties |
 | `db.py` | Schéma SQLite, insertion, requêtes de matchups |
-| `templates/index.html` | Interface unique |
+| `crawl_service.py` | Collecte en tâche de fond (thread), pilotée par l'interface |
+| `ddragon.py` | Champions, items, sorts et derniers patchs via Data Dragon (sans clé) |
+| `templates/base.html` | Layout commun + navbar (un lien par outil) |
+| `templates/home.html` | Accueil minimal (`/`) |
+| `templates/index.html`, `duo.html` | Outil « 2v2 Tools » (`/2v2`, `/2v2/duo/<adc>/<sup>`) |
+| `static/` | `style.css` (partagé), `combo.js` (sélecteur de champion) |
 
 ## Règles
 
@@ -32,6 +37,7 @@ Pas de suite de tests pour l'instant. Si tu en ajoutes (pytest), mocke l'API Rio
 - Toujours passer par `RiotClient` pour parler à Riot (rate limiting, gestion 429/401).
 - Seules les parties ranked solo (queue 420) de plus de 5 min sont conservées.
 - Le dépôt git a sa racine dans `~` (pas dans ce dossier) : ne fais `git add` que de fichiers de `lol_stats/`, jamais `git add -A` ni `git add .` depuis `~`.
+- Nouvel outil = nouvelle page qui étend `base.html`, avec son lien dans la navbar.
 - Interface et commentaires en français, noms de code en anglais.
 
 ## Coordination entre agents

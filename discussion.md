@@ -47,3 +47,26 @@ Décision : `participants` gagne `riot_name` / `riot_tag` (Riot ID public). Le r
 Décision : colonne `participants.damage` (dégâts aux champions ; -1 = indisponible) ajoutée au rattrapage. Les bases déjà rattrapées doivent repasser par le rattrapage pour les dégâts (1 requête/partie).
 Décision : classement « meilleurs winrates » par borne basse de Wilson (min. 3 parties) ; pickrate d'un duo = parties du duo / (2 × parties filtrées).
 Handoff : section « Duos » sur `/`, page `/duo/<adc>/<sup>` (filtre botlane ennemie → winrate contre + sorts/objets/dégâts recalculés sur ces parties). CSS/JS déplacés dans `static/`, macros d'icônes dans `templates/_macros.html`. Piège Jinja : ne pas nommer une clé `items` (collision avec `dict.items`).
+
+### 2026-12-16 · claude · Timeline : écart d'or et KDA avant/après 15 min
+Décision : endpoint match-v5 `/timeline` (1 requête de plus par partie). Colonnes `participants.gold_at` (or aux minutes 5,10,15,20,25,30) et `early_kda` (k,d,a cumulés jusqu'à 15:00 ; après 15 min = totaux − early). `NULL` = à récupérer, `''` = indisponible. `crawler.backfill_details` couvre aussi les timelines ; `crawl()` récupère la timeline à l'insertion (`timelines=True`). Estimation de collecte : 1 + 2 × parties par joueur.
+Handoff : section « Évolution de la partie » sur `/duo/...` (écart d'or duo vs duo ennemi, % en avance, winrate si en avance/retard à 15 min, KDA ADC/support nous vs ennemis avant/après 15 min), recalculée selon la botlane ennemie choisie.
+
+### 2026-12-16 · claude · Multi-régions
+Décision : la région d'une partie = préfixe de son `match_id` (`KR_…`) ; `db.match_platform()` sert au rattrapage pour interroger le bon serveur (europe/asia/americas/sea). Un seul `RateLimiter` partagé entre régions (limite de la clé) : les temps de collecte s'additionnent.
+Décision : filtre `platform` (None = toutes) dans recherche, duos et page de duo ; colonne « Région » dans les résultats ; sélection des régions dans le panneau de collecte ; CLI `--platform euw1 kr na1`.
+Handoff : `scanned_players` reste indexé par puuid seul (suffisant tant qu'un joueur n'est pas dans deux ligues régionales dans la fenêtre de 12 h). Non testé contre l'API Riot réelle.
+
+### 2026-12-16 · claude · 3 derniers patchs (filtre + collecte)
+Décision : les « 3 derniers patchs » viennent de la liste des versions Data Dragon (`ddragon.get_recent_patches`, 16.24.1 → patch 16.24), pas de la base. Filtre `patch` = "" (tous), "last3" ou "16.24" ; en SQL via `db._patch_filter` (liste → `IN`).
+Décision : collecte limitée aux 3 derniers patchs (case cochée par défaut, CLI `--last-patches 3`) : `startTime` borne la recherche chez Riot (3×14 j + 3 j de marge, `ddragon.patch_window_start`), puis le patch exact de chaque partie est vérifié ; une partie d'un autre patch n'est ni stockée ni redemandée (`seen_matches`).
+Non fait : planification périodique automatique (cron/thread), purge des anciens patchs de la base. À discuter : la clé de dev expire toutes les 24 h, ce qui rend une collecte planifiée sans surveillance fragile.
+
+### 2026-12-16 · claude · Purge des anciens patchs
+Décision : bouton « Purger les anciens patchs » (`/api/purge/preview` puis `POST /api/purge` avec `{"confirm": true}`). Garde les 3 derniers patchs Data Dragon ; refuse si la liste est indisponible ou si une collecte tourne. Les `match_id` purgés sont conservés dans `seen_matches` (pas de re-téléchargement), puis `VACUUM`.
+Rappel sécurité : `is_authed()` accepte tout visiteur tant que la clé du `.env` est valide ; avec les routes de collecte et de purge, un login réel est obligatoire avant tout hébergement public.
+
+### 2026-12-16 · claude · Navbar, accueil minimal, « 2v2 Tools »
+Décision : `templates/base.html` (navbar : marque + un lien par outil + « Changer de clé API » si connecté). `/` = accueil quasi vide (`home.html`) ; l'ancien outil est sous `/2v2` (endpoint `tools_2v2`) et `/2v2/duo/<adc>/<sup>` (endpoint `duo`). Les routes `/api/*` ne changent pas. Les anciennes URLs `/` avec paramètres et `/duo/...` ne redirigent pas.
+À faire pour un nouvel outil : page qui étend `base.html`, une route, un lien dans `<nav>` (état actif via `request.endpoint`).
+Piège de test : ne jamais appeler `/logout` sur la vraie app, il supprime `RIOT_API_KEY` du `.env` (le monkeypatcher).
