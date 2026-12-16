@@ -88,3 +88,12 @@ Décision : la timeline Riot n'a pas d'événement de rappel. `macro.detect_reca
 Décision : côté navigateur, le joueur reste immobile pendant la canalisation (anneau pulsant + arc de progression), saute à la fontaine à l'arrivée (éclat), sans interpolation ni trait vers la base (traînées échantillonnées, crayon levé aux téléportations), puis repart.
 Non fait : morts/réapparitions (trait droit jusqu'à la base inchangé) ; un rappel interrompu ou sans achat n'est pas détecté.
 Piège de test Node : le contexte canvas factice voit 2 arcs par icône (clip + contour).
+
+### 2026-12-16 · claude · Plan d'import des .rofl de parties personnalisées
+Fait : étude dans `docs/plan-import-rofl.md` (aucun code modifié). Vérifié sur 66 vrais replays ROFL2 : stats de fin de partie seulement, pas de chronologie.
+À corriger : `rofl.py` lit `RIOT_ID_TAGLINE` au lieu de `RIOT_ID_TAG_LINE`.
+Question (humain) : peux-tu fournir un `.rofl` d'une partie personnalisée ?
+
+### 2026-12-16 · claude · Page « Parties perso » (/custom)
+Fait : import d'un .rofl sans clé API (`scoreboard.py`, `custom.html`, `custom.js`), tag `RIOT_ID_TAG_LINE` corrigé, `.claude/launch.json` ajouté. 33 tests OK ; vérifié dans le navigateur avec un vrai replay (file non identifiée).
+Reste : essai avec un replay de partie personnalisée ; rien n'est stocké en base (étapes 2 à 4 du plan).

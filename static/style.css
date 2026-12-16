@@ -171,3 +171,15 @@ label.inline { flex-direction: row; align-items: center; gap: 6px; }
 .objectives dd.up { color: #5cd17a; } .objectives dd.soon { color: #c89b3c; } .objectives dd.gone { color: #6b7a8c; }
 .objectives .rules { color: #6b7a8c; font-size: .72rem; margin: 8px 0 0; line-height: 1.35; }
 .roster .pips { margin-left: auto; color: #c89b3c; font-size: .7rem; letter-spacing: 1px; white-space: nowrap; }
+
+/* Parties perso */
+.scroll-x { overflow-x: auto; }
+table.score { border-collapse: collapse; width: 100%; font-size: .82rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.score th, table.score td { padding: 5px 8px; border-bottom: 1px solid #22303f; text-align: left; }
+table.score thead th { color: #9fb0c3; font-weight: 600; }
+table.score .who { display: flex; align-items: center; gap: 8px; }
+table.score .who > span { display: flex; flex-direction: column; line-height: 1.2; }
+table.score .who small { color: #9fb0c3; }
+table.score .icons { display: flex; gap: 2px; }
+#cResult details { margin-top: 20px; }
+#cResult summary { cursor: pointer; margin-bottom: 8px; }

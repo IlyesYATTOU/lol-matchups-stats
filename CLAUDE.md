@@ -24,6 +24,8 @@ Pas de suite de tests pour l'instant. Si tu en ajoutes (pytest), mocke l'API Rio
 | `db.py` | Schéma SQLite, insertion, requêtes de matchups |
 | `crawl_service.py` | Collecte en tâche de fond (thread), pilotée par l'interface |
 | `rofl.py` | Lecture minimale d'un `.rofl` (métadonnées + identifiant de partie), jamais les positions |
+| `scoreboard.py` | Tableau des scores d'un replay importé (page Parties perso) |
+| `templates/custom.html`, `static/custom.js` | Outil « Parties perso » (`/custom`) : import d'un `.rofl`, sans clé API |
 | `macro.py` | Positions/événements d'une partie depuis la timeline Riot (page Rofl2Macro) |
 | `ddragon.py` | Champions, items, sorts et derniers patchs via Data Dragon (sans clé) |
 | `templates/base.html` | Layout commun + navbar (un lien par outil) |

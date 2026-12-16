@@ -19,6 +19,7 @@ SIGNATURE_END = 6 + 256  # 6 octets de signature de format + 256 octets de signa
 HEADER_FORMAT = "<HIIIIII"  # longueur d'en-tête, longueur fichier, offset/longueur métadonnées, offset/longueur
 #                             en-tête de charge utile, offset charge utile
 FILENAME_RE = re.compile(r"^([A-Za-z]{2,4}\d?)[-_](\d{6,12})(?:\D|$)")  # EUW1-7234567890.rofl
+VERSION_RE = re.compile(rb"\d{1,2}\.\d{1,2}\.\d{3,4}\.\d{3,5}")  # version du jeu, en clair près du début
 _METADATA_MARKERS = ('{"gameLength"', '{"lastGameChunkId"', '{"lastKeyFrameId"')
 
 
@@ -45,6 +46,20 @@ def _find_metadata(data):
     return None
 
 
+def _footer_metadata(data):
+    """Replays récents (ROFL2) : les 4 derniers octets donnent la longueur du JSON qui les précède."""
+    if len(data) < 8:
+        return None
+    length = struct.unpack("<I", data[-4:])[0]
+    if not 0 < length <= len(data) - 4:
+        return None
+    try:
+        obj = json.loads(data[-4 - length:-4].decode("utf-8"))
+    except ValueError:
+        return None
+    return obj if isinstance(obj, dict) and ("statsJson" in obj or "gameLength" in obj) else None
+
+
 def _players(metadata):
     raw = metadata.get("statsJson")
     if isinstance(raw, str):
@@ -59,9 +74,10 @@ def _players(metadata):
         players.append({
             "champion": str(p.get("SKIN") or p.get("CHAMPION") or ""),
             "name": str(p.get("RIOT_ID_GAME_NAME") or p.get("NAME") or ""),
-            "tag": str(p.get("RIOT_ID_TAGLINE") or ""),
+            "tag": str(p.get("RIOT_ID_TAG_LINE") or ""),
             "team": str(p.get("TEAM") or ""),
-            "position": str(p.get("INDIVIDUAL_POSITION") or p.get("TEAM_POSITION") or ""),
+            "position": str(p.get("TEAM_POSITION") or p.get("INDIVIDUAL_POSITION") or ""),
+            "stats": p,  # tous les champs bruts du replay
         })
     return players
 
@@ -97,7 +113,7 @@ def parse_rofl(head, tail=b"", filename=""):
     if not head.startswith(MAGIC):
         raise RoflError("Ce fichier n'est pas un replay .rofl (signature RIOT absente).")
 
-    metadata = _find_metadata(head) or (_find_metadata(tail) if tail else None)
+    metadata = _footer_metadata(tail or head) or _find_metadata(head) or (_find_metadata(tail) if tail else None)
     if metadata is None:
         raise RoflError("Métadonnées introuvables : format de replay non reconnu.")
 
@@ -113,5 +129,7 @@ def parse_rofl(head, tail=b"", filename=""):
     if game_id is None:
         source = None
 
-    return {"game_length_ms": length_ms, "players": _players(metadata), "game_id": game_id,
+    version = VERSION_RE.search(head[:64])
+
+    return {"version": version.group().decode() if version else None, "game_length_ms": length_ms, "players": _players(metadata), "game_id": game_id,
             "game_id_source": source, "platform_hint": platform_hint}

@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import macro
 import rofl
+import scoreboard
 
 CHAMPS = ["Aatrox", "Vi", "Ahri", "Kaisa", "Thresh", "Gwen", "LeeSin", "Zed", "Jinx", "Lulu"]
 
@@ -235,3 +236,44 @@ def test_recalls_dans_les_donnees_de_la_visionneuse():
             return tl
     data = macro.build_macro(Shopping(), "EUW1_1", None, None)
     assert data["recalls"] == [{"pid": 4, "start": 114_000, "arrive": 122_000, "leave": 129_000}]
+
+
+# ---------- import d'une partie (page « Parties perso ») ----------
+
+def make_rofl2():
+    """Disposition ROFL2 : version près du début, JSON en fin de fichier suivi de sa longueur."""
+    stats = [{"SKIN": c, "RIOT_ID_GAME_NAME": f"J{i}", "RIOT_ID_TAG_LINE": "EUW", "TEAM": "100" if i < 5 else "200",
+              "TEAM_POSITION": "TOP", "WIN": "Win" if i < 5 else "Fail", "CHAMPIONS_KILLED": "2", "ASSISTS": "3",
+              "MINIONS_KILLED": "150", "NEUTRAL_MINIONS_KILLED": "30", "Missions_X": "9", "PUUID": "secret"}
+             for i, c in enumerate(CHAMPS)]
+    meta = json.dumps({"gameLength": 1_800_000, "statsJson": json.dumps(stats)}).encode()
+    return b"RIOT\x02\x00" + bytes(8) + b"\x0e16.24.846.9498" + bytes(3000) + meta + struct.pack("<I", len(meta))
+
+
+def test_rofl2_version_tag_et_stats():
+    data = make_rofl2()
+    r = rofl.parse_rofl(data, data, "EUW1-7234567890.rofl")
+    assert r["version"] == "16.24.846.9498"
+    assert r["players"][0]["tag"] == "EUW" and r["players"][0]["stats"]["MINIONS_KILLED"] == "150"
+
+
+def test_tableau_des_scores():
+    data = make_rofl2()
+    game = scoreboard.build(rofl.parse_rofl(data, data), {"champions": {}, "items": {}, "spells": {}})
+    blue, red = game["teams"]
+    assert blue["win"] and not red["win"] and blue["kills"] == 10
+    p = blue["players"][0]
+    assert p["cs"] == 180 and p["cs_min"] == 6 and p["kp"] == 50
+    fields = [k for k, _ in game["rows"]]
+    assert "MINIONS_KILLED" in fields and "Missions_X" not in fields and "PUUID" not in fields
+
+
+def test_route_import_sans_cle_api(monkeypatch):
+    import app as web
+    monkeypatch.setattr(web.ddragon, "get_assets", lambda: {"champions": {}, "items": {}, "spells": {}})
+    data = make_rofl2()
+    client = web.app.test_client()
+    res = client.post("/api/custom", data={"head": (io.BytesIO(data), "head"), "tail": (io.BytesIO(data), "tail")})
+    assert res.status_code == 200 and "Équipe bleue" in res.get_json()["html"]
+    bad = client.post("/api/custom", data={"head": (io.BytesIO(b"nope"), "head")})
+    assert bad.status_code == 400

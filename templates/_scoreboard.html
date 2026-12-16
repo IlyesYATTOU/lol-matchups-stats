@@ -1,0 +1,41 @@
+<h2>Partie de {{ game.duration }}{% if game.version %} <span class="note">· version {{ game.version }}</span>{% endif %}</h2>
+{% for team in game.teams %}
+<h3>{{ team.label }} · {{ 'Victoire' if team.win else 'Défaite' }}
+  <span class="note">{{ team.kills }} kills · {{ '{:,}'.format(team.gold).replace(',', ' ') }} or</span></h3>
+<div class="scroll-x">
+<table class="score">
+  <thead><tr>
+    <th>Joueur</th><th>Rôle</th><th>Niv.</th><th>K / D / A</th><th>Part. kills</th><th>CS (/min)</th><th>Or (/min)</th>
+    <th>Dégâts champions (/min)</th><th>Dégâts subis</th><th>Vision</th><th>Wards posées / détruites</th><th>Sorts</th><th>Objets</th>
+  </tr></thead>
+  <tbody>
+  {% for p in team.players %}
+    <tr>
+      <td><span class="who">{% if p.icon %}<img src="{{ p.icon }}" alt="" width="26" height="26">{% endif %}
+        <span><b>{{ p.champion }}</b><small>{{ p.name }}{% if p.tag %}#{{ p.tag }}{% endif %}</small></span></span></td>
+      <td>{{ p.role }}</td><td>{{ p.level }}</td><td>{{ p.kills }} / {{ p.deaths }} / {{ p.assists }}</td>
+      <td>{{ '%.0f'|format(p.kp) }} %</td><td>{{ p.cs }} ({{ '%.1f'|format(p.cs_min) }})</td>
+      <td>{{ p.gold }} ({{ '%.0f'|format(p.gold_min) }})</td><td>{{ p.damage }} ({{ '%.0f'|format(p.dpm) }})</td>
+      <td>{{ p.taken }}</td><td>{{ p.vision }}</td><td>{{ p.wards }} / {{ p.wards_killed }}</td>
+      {% for group in (p.spells, p['items']) %}
+      <td><span class="icons">{% for o in group %}{% if o.icon %}<img src="{{ o.icon }}" alt="{{ o.name }}" title="{{ o.name }}" width="22" height="22">{% else %}<span>{{ o.name }}</span>{% endif %}{% endfor %}</span></td>
+      {% endfor %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endfor %}
+<details>
+  <summary>Toutes les stats du fichier ({{ game.rows|length }} champs non nuls)</summary>
+  <div class="scroll-x">
+  <table class="score">
+    <thead><tr><th>Champ</th>{% for p in game.columns %}<th>{{ p.champion }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for key, values in game.rows %}
+      <tr><th scope="row">{{ key }}</th>{% for v in values %}<td>{{ v }}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</details>

@@ -15,6 +15,7 @@ import crawl_service
 import ddragon
 import macro
 import rofl
+import scoreboard
 from riot_client import PLATFORM_LABELS, REGION_BY_PLATFORM, RiotAuthError, RiotClient, RiotError, estimate_seconds
 
 app = Flask(__name__)
@@ -305,6 +306,30 @@ def macro_load():
     data["map"] = ddragon.map_url()
     data["source"] = (replay or {}).get("game_id_source") if not manual else "saisie manuelle"
     return jsonify({"ok": True, **data})
+
+
+@app.route("/custom")
+def custom_page():
+    """Import d'un replay : tout est lu dans le fichier, aucune clé API n'est nécessaire."""
+    return render_template("custom.html")
+
+
+@app.route("/api/custom", methods=["POST"])
+def custom_import():
+    """Renvoie le tableau des scores (fragment HTML) d'un replay envoyé par son début et sa fin."""
+    if "head" not in request.files:
+        return jsonify({"ok": False, "message": "Choisis un fichier .rofl."}), 400
+    try:
+        replay = rofl.parse_rofl(
+            request.files["head"].read(READ_LIMIT),
+            request.files["tail"].read(READ_LIMIT) if "tail" in request.files else b"",
+            request.form.get("filename", ""))
+    except rofl.RoflError as exc:
+        return jsonify({"ok": False, "message": str(exc)}), 400
+    if not replay["players"]:
+        return jsonify({"ok": False, "message": "Ce replay ne contient aucune statistique de joueur."}), 422
+    game = scoreboard.build(replay, ddragon.get_assets())
+    return jsonify({"ok": True, "html": render_template("_scoreboard.html", game=game)})
 
 
 @app.route("/api/key", methods=["POST"])
