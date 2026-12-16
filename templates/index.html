@@ -1,0 +1,278 @@
+{% from '_macros.html' import champ, slot %}
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoL · Matchups Master+</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<h1>Matchups Master+ · ranked solo</h1>
+{% if not locked %}<a href="/logout">Changer de clé API</a>{% endif %}
+
+{% if not locked %}
+<section class="crawl" id="crawl">
+  <h2>Collecte des parties</h2>
+  <div class="row" id="crawlForm">
+    <label>Joueurs par palier <input type="number" id="cPlayers" min="1" max="300" value="100"></label>
+    <label>Parties par joueur <input type="number" id="cMatches" min="1" max="100" value="20"></label>
+    <label class="tiers">{% for key, label in tiers %}<span><input type="checkbox" class="cTier" value="{{ key }}" checked> {{ label }}</span>{% endfor %}</label>
+    <button type="button" id="cStart">Lancer la collecte</button>
+    <button type="button" id="cStop" class="stop" hidden>Arrêter</button>
+  </div>
+  <p class="note" id="cEstimate"></p>
+  <div class="bar"><div id="cBar"></div></div>
+  <p class="note" id="cStatus">Aucune collecte en cours.</p>
+</section>
+
+<form method="get">
+  <label>Palier minimum
+    <select name="tier">
+      {% for key, label in tiers %}
+        <option value="{{ key }}" {% if filters.tier == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Patch
+    <select name="patch">
+      <option value="">Tous</option>
+      {% for p in patches %}
+        <option value="{{ p }}" {% if filters.patch == p %}selected{% endif %}>{{ p }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% for field, label, role in slots %}
+    <label>{{ label }}
+      <div class="combo" data-name="{{ field }}" data-value="{{ filters[field] or '' }}">
+        <input type="hidden" name="{{ field }}" value="{{ filters[field] or '' }}">
+        <input type="text" class="combo-input" placeholder="— tous —" autocomplete="off" role="combobox">
+      </div>
+    </label>
+  {% endfor %}
+  <button type="submit">Rechercher</button>
+</form>
+
+{% if duos %}
+<section class="duos">
+  <h2>Duos ADC + Support</h2>
+  <p class="note">Palier et patch du formulaire ci-dessus. Le classement « winrate » est fiabilisé (borne basse de Wilson) :
+    il pénalise les petits échantillons, avec au moins 3 parties. Cliquez sur un duo pour voir ses builds.</p>
+  <div class="duo-grid">
+  {% for title, key in (('Meilleurs winrates', 'best'), ('Plus joués (pickrate)', 'popular')) %}
+    <div>
+      <h3>{{ title }}</h3>
+      {% if duos[key] %}
+      <table class="duo-table">
+        <thead><tr><th>Duo</th><th>Parties</th><th>Pickrate</th><th>Winrate</th></tr></thead>
+        <tbody>
+        {% for d in duos[key] %}
+          <tr onclick="location.href=this.querySelector('a').href">
+            <td><a class="pair" href="{{ url_for('duo', adc=d.adc, sup=d.sup, tier=filters.tier, patch=filters.patch or '') }}">
+              {{ champ(d.adc_c) }}<i>+</i>{{ champ(d.sup_c) }}</a></td>
+            <td>{{ d.games }}</td>
+            <td>{{ "%.1f"|format(d.pickrate) }} %</td>
+            <td class="{{ 'win' if d.winrate >= 50 else 'loss' }}">{{ "%.1f"|format(d.winrate) }} %</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}<p class="note">Pas assez de parties (min. 3 par duo).</p>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if result is none %}
+  {% if total == 0 %}
+    <p class="note">La base est vide. Lance d'abord <code>python crawler.py</code> avec ta clé Riot.</p>
+  {% else %}
+    <p class="note">{{ total }} parties en base. Choisis tes filtres puis lance la recherche.</p>
+  {% endif %}
+{% else %}
+  <div class="cards">
+    <div class="card"><span>Parties trouvées</span><b>{{ result.games }}</b></div>
+    <div class="card"><span>Victoires (côté allié)</span><b>{{ result.wins }}</b></div>
+    <div class="card"><span>Winrate côté allié</span>
+      <b>{% if result.winrate is not none %}{{ "%.1f"|format(result.winrate) }} %{% else %}—{% endif %}</b></div>
+    <div class="card"><span>Durée moyenne</span><b>{{ result.avg_duration }}</b></div>
+  </div>
+  <p class="note">
+    Chaque partie est comptée du point de vue de chaque équipe qui respecte les filtres
+    (« allié » = l'équipe dont l'ADC/support correspond aux filtres alliés, l'autre équipe étant l'ennemie).
+    Sans filtre allié, une partie peut donc apparaître deux fois.
+    {% if result.truncated %}Affichage limité aux 200 parties les plus récentes.{% endif %}
+  </p>
+
+  {% if result.matches %}
+  <table>
+    <thead>
+      <tr><th></th><th>Date</th><th>Patch</th><th>Palier</th><th>Côté</th><th>Alliés (ADC / Sup)</th>
+          <th>Ennemis (ADC / Sup)</th><th>Résultat</th><th>Durée</th></tr>
+    </thead>
+    {% for m in result.matches %}
+    <tbody class="game">
+      <tr class="m" tabindex="0" aria-expanded="false" title="Voir la draft complète">
+        <td><span class="chev">▸</span></td>
+        <td>{{ m.date }}</td>
+        <td>{{ m.patch }}</td>
+        <td>{{ m.tier }}</td>
+        <td>{{ m.side }}</td>
+        <td><span class="pair">{% for c in m.ally %}{{ champ(c) }}{% if not loop.last %}<i>/</i>{% endif %}{% endfor %}</span></td>
+        <td><span class="pair">{% for c in m.enemy %}{{ champ(c) }}{% if not loop.last %}<i>/</i>{% endif %}{% endfor %}</span></td>
+        <td class="{{ 'win' if m.won else 'loss' }}">{{ 'Victoire' if m.won else 'Défaite' }}</td>
+        <td>{{ m.duration }}</td>
+      </tr>
+      <tr class="detail" hidden>
+        <td colspan="9">
+          <div class="teams">
+          {% for team_id, team_name in ((100, 'Équipe bleue'), (200, 'Équipe rouge')) %}
+            {% set players = m.draft[team_id] %}
+            <div class="team">
+              <h3>{{ team_name }}{% if players %} · <span class="{{ 'win' if players[0].win else 'loss' }}">{{ 'Victoire' if players[0].win else 'Défaite' }}</span>{% endif %}</h3>
+              <table class="draft">
+                <thead><tr><th>Champion</th><th>Joueur</th><th>Rôle</th><th>Sorts</th><th>KDA</th><th>CS</th><th>Items</th></tr></thead>
+                <tbody>
+                {% for p in players %}
+                  <tr class="{{ 'lane' if p.position in ('BOTTOM', 'UTILITY') }}">
+                    <td><span class="pair">{{ champ(p.champ) }}</span></td>
+                    <td class="player">{% if p.dpm %}<a href="{{ p.dpm }}" target="_blank" rel="noopener noreferrer" title="Profil dpm.lol">{{ p.name }}<span class="note">#{{ p.tag }}</span></a>{% elif p.name %}{{ p.name }}{% else %}<span class="note">—</span>{% endif %}</td>
+                    <td>{{ p.role }}</td>
+                    {% if p.build is none %}
+                      <td colspan="1" class="note">—</td>
+                      <td>{{ p.kills }}/{{ p.deaths }}/{{ p.assists }} <span class="note">({{ p.kda }})</span></td>
+                      <td>{{ p.cs }}</td>
+                      <td class="note">Détails non récupérés : lance une collecte.</td>
+                    {% else %}
+                      <td class="slots">{% for sp in p.spells %}{{ slot(sp) }}{% endfor %}</td>
+                      <td>{{ p.kills }}/{{ p.deaths }}/{{ p.assists }} <span class="note">({{ p.kda }})</span></td>
+                      <td>{{ p.cs }}</td>
+                      <td class="slots">{% for it in p.build %}{{ slot(it) }}{% endfor %}</td>
+                    {% endif %}
+                  </tr>
+                {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% endfor %}
+          </div>
+        </td>
+      </tr>
+    </tbody>
+    {% endfor %}
+  </table>
+  {% else %}
+    <p class="note">Aucune partie ne correspond à ces filtres.</p>
+  {% endif %}
+{% endif %}
+{% endif %}
+
+<div class="overlay" id="keyOverlay" {% if not locked %}hidden{% endif %}>
+  <form class="modal" id="keyForm" autocomplete="off">
+    <h2>Clé API Riot</h2>
+    <p class="note">Saisis ta clé de développement (RGAPI-…). Elle est vérifiée auprès de Riot avant l'accès à l'app.</p>
+    <input type="password" id="keyInput" placeholder="RGAPI-xxxxxxxx" required>
+    <button type="submit" id="keyBtn">Vérifier la clé</button>
+    <p class="msg" id="keyMsg" role="alert"></p>
+  </form>
+</div>
+
+<script>window.CHAMPS = {{ champs|tojson }};</script>
+<script src="{{ url_for('static', filename='combo.js') }}"></script>
+<script>
+  // ----- détail d'une partie -----
+  document.querySelectorAll('tr.m').forEach(row => {
+    const toggle = () => {
+      const open = row.getAttribute('aria-expanded') !== 'true';
+      row.setAttribute('aria-expanded', open);
+      row.nextElementSibling.hidden = !open;
+    };
+    row.addEventListener('click', toggle);
+    row.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+  });
+
+  // ----- collecte -----
+  const $ = id => document.getElementById(id);
+  const fmt = sec => {
+    if (sec == null) return '—';
+    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    return h ? `${h} h ${String(m).padStart(2, '0')} min` : m ? `${m} min ${String(s).padStart(2, '0')} s` : `${s} s`;
+  };
+  const crawlParams = () => new URLSearchParams([
+    ['players', $('cPlayers').value], ['matches', $('cMatches').value],
+    ...[...document.querySelectorAll('.cTier:checked')].map(c => ['tier', c.value]),
+  ]);
+  async function refreshEstimate() {
+    const d = await (await fetch('/api/crawl/estimate?' + crawlParams())).json();
+    if (d.ok) $('cEstimate').textContent =
+      `Au maximum ${d.requests} requêtes, soit ~${fmt(d.seconds)} (limite Riot : 100 requêtes / 2 min). ` +
+      `Les parties et joueurs déjà en base sont sautés, donc les collectes suivantes sont plus courtes.`;
+  }
+  let timer = null;
+  async function pollCrawl() {
+    const d = await (await fetch('/api/crawl/status')).json();
+    if (!d.ok) return;
+    const active = d.status === 'running' || d.status === 'stopping';
+    $('cStart').disabled = active; $('cStop').hidden = !active; $('cStop').disabled = d.status === 'stopping';
+    const s = d.stats || {};
+    const b = d.backfill || {};
+    const ratio = d.phase === 'backfill' && b.total ? b.done / b.total
+      : s.players_total ? s.players_done / s.players_total : (d.status === 'done' ? 1 : 0);
+    $('cBar').style.width = (100 * ratio) + '%';
+    let txt = d.message || 'Aucune collecte en cours.';
+    if (active) txt += d.eta_seconds != null ? ` · temps restant estimé : ${fmt(d.eta_seconds)}` : '';
+    if (s.errors) txt += ` · ${s.errors} erreur(s)`;
+    if (d.total_matches) txt += ` · ${d.total_matches} parties en base`;
+    $('cStatus').textContent = txt;
+    $('cStatus').className = 'note' + (d.status === 'error' ? ' err' : '');
+    if (active && !timer) timer = setInterval(pollCrawl, 2000);
+    if (!active && timer) { clearInterval(timer); timer = null; }
+  }
+  if ($('crawl')) {
+    ['cPlayers', 'cMatches'].forEach(i => $(i).addEventListener('input', refreshEstimate));
+    document.querySelectorAll('.cTier').forEach(c => c.addEventListener('change', refreshEstimate));
+    $('cStart').addEventListener('click', async () => {
+      const r = await fetch('/api/crawl/start', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ players: +$('cPlayers').value, matches: +$('cMatches').value,
+                               tiers: [...document.querySelectorAll('.cTier:checked')].map(c => c.value) }) });
+      const d = await r.json();
+      if (!d.ok) $('cStatus').textContent = d.message;
+      pollCrawl();
+    });
+    $('cStop').addEventListener('click', async () => { await fetch('/api/crawl/stop', { method: 'POST' }); pollCrawl(); });
+    refreshEstimate(); pollCrawl();
+  }
+
+  document.getElementById('keyForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('keyBtn');
+    const msg = document.getElementById('keyMsg');
+    const key = document.getElementById('keyInput').value.trim();
+    btn.disabled = true;
+    msg.className = 'msg';
+    msg.textContent = 'Vérification auprès de Riot…';
+    try {
+      const r = await fetch('/api/key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key }),
+      });
+      const data = await r.json();
+      if (data.ok) {
+        msg.className = 'msg ok';
+        msg.textContent = data.message;
+        location.reload();
+        return;
+      }
+      msg.className = 'msg err';
+      msg.textContent = data.message;
+    } catch (err) {
+      msg.className = 'msg err';
+      msg.textContent = 'Erreur réseau : ' + err;
+    }
+    btn.disabled = false;
+  });
+</script>
+</body>
+</html>

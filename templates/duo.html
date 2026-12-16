@@ -1,0 +1,120 @@
+{% from '_macros.html' import champ, slot %}
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ detail.adc_c.name }} + {{ detail.sup_c.name }} · LoL Matchups</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<a class="back" href="{{ url_for('index', tier=filters.tier, patch=filters.patch or '') }}">← Retour aux duos</a>
+
+<div class="duo-head">
+  <img class="ic" src="{{ detail.adc_c.icon }}" alt="">
+  <img class="ic" src="{{ detail.sup_c.icon }}" alt="">
+  <h1>{{ detail.adc_c.name }} + {{ detail.sup_c.name }}</h1>
+</div>
+
+{% set base = detail.base %}{% set mu = detail.matchup %}
+{% if base.games == 0 %}
+  <p class="note">Aucune partie pour ce duo avec ces filtres (palier / patch).</p>
+{% else %}
+<div class="cards">
+  <div class="card"><span>Parties du duo</span><b>{{ base.games }}</b></div>
+  <div class="card"><span>Pickrate</span><b>{{ "%.2f"|format(base.pickrate) }} %</b></div>
+  <div class="card"><span>Winrate global</span><b class="{{ 'win' if base.winrate >= 50 else 'loss' }}">{{ "%.1f"|format(base.winrate) }} %</b></div>
+  {% if mu.active %}
+  <div class="card"><span>Winrate contre cette botlane</span>
+    <b class="{{ ('win' if mu.winrate >= 50 else 'loss') if mu.winrate is not none }}">{% if mu.winrate is not none %}{{ "%.1f"|format(mu.winrate) }} %{% else %}—{% endif %}</b>
+    <span>{{ mu.games }} partie(s), {{ "%.0f"|format(mu.share) }} % des parties du duo</span></div>
+  {% endif %}
+</div>
+
+<section class="matchup">
+  <h2>Matchup</h2>
+  <p class="note">Choisissez la botlane ennemie : le winrate contre elle s'affiche et les sorts, objets et dégâts ci-dessous sont recalculés sur ces seules parties.</p>
+  <form method="get">
+    <input type="hidden" name="tier" value="{{ filters.tier }}">
+    <input type="hidden" name="patch" value="{{ filters.patch or '' }}">
+    {% for field, label in (('enemy_adc', 'ADC ennemi'), ('enemy_sup', 'Support ennemi')) %}
+    <label>{{ label }}
+      <div class="combo" data-name="{{ field }}" data-value="{{ filters[field] or '' }}">
+        <input type="hidden" name="{{ field }}" value="{{ filters[field] or '' }}">
+        <input type="text" class="combo-input" placeholder="— tous —" autocomplete="off" role="combobox">
+      </div>
+    </label>
+    {% endfor %}
+    <button type="submit">Appliquer</button>
+    {% if mu.active %}<a class="reset" href="{{ url_for('duo', adc=adc, sup=sup, tier=filters.tier, patch=filters.patch or '') }}">Réinitialiser</a>{% endif %}
+  </form>
+  {% if mu.active and mu.games == 0 %}
+    <p class="note">Aucune partie de ce duo contre cette botlane : les statistiques ci-dessous sont vides.</p>
+  {% elif mu.active and mu.games < 10 %}
+    <p class="note">Échantillon faible ({{ mu.games }} partie(s)) : prenez ces chiffres avec prudence.</p>
+  {% endif %}
+</section>
+
+<div class="roles">
+{% for role, label, c in (('adc', 'ADC', detail.adc_c), ('sup', 'Support', detail.sup_c)) %}
+  {% set r = detail[role] %}
+  <div class="role">
+    <h2>{{ label }} · {{ champ(c) }}</h2>
+    {% if r.games == 0 %}<p class="note">Aucune partie.</p>{% else %}
+    <p class="note">
+      Dégâts moyens aux champions : <b>{% if r.avg_damage is not none %}{{ "{:,.0f}".format(r.avg_damage).replace(",", " ") }}{% else %}—{% endif %}</b>
+      · KDA moyen : <b>{{ "%.1f"|format(r.avg_kills) }} / {{ "%.1f"|format(r.avg_deaths) }} / {{ "%.1f"|format(r.avg_assists) }}</b> ({{ "%.2f"|format(r.kda) }})
+      · CS moyen : <b>{{ "%.0f"|format(r.avg_cs) }}</b>
+    </p>
+    {% if r.detailed < r.games %}
+      <p class="note">Sorts et objets calculés sur {{ r.detailed }} partie(s) sur {{ r.games }} (les autres n'ont pas encore leurs détails : lancez une collecte).</p>
+    {% endif %}
+
+    <h3>Sorts d'invocateur</h3>
+    {% if r.spells %}
+    <table>
+      <thead><tr><th>Sorts</th><th>Parties</th><th>Pickrate</th><th>Winrate</th></tr></thead>
+      <tbody>{% for sp in r.spells %}
+        <tr><td class="slots">{% for o in sp.objs %}{{ slot(o) }}{% endfor %}</td><td>{{ sp.games }}</td>
+          <td>{{ "%.0f"|format(sp.pickrate) }} %</td>
+          <td class="{{ 'win' if sp.winrate >= 50 else 'loss' }}">{{ "%.0f"|format(sp.winrate) }} %</td></tr>
+      {% endfor %}</tbody>
+    </table>
+    {% else %}<p class="note">Pas de données.</p>{% endif %}
+
+    <h3>Objets (inventaire final)</h3>
+    {% if r.item_stats %}
+    <table>
+      <thead><tr><th>Objet</th><th>Parties</th><th>Pickrate</th><th>Winrate</th></tr></thead>
+      <tbody>{% for it in r.item_stats %}
+        <tr><td><span class="pair">{{ slot(it.obj) }}<span>{{ it.obj.name }}</span></span></td><td>{{ it.games }}</td>
+          <td class="bar-cell">{{ "%.0f"|format(it.pickrate) }} %<div class="mini"><div style="width: {{ it.pickrate|round|int }}%"></div></div></td>
+          <td class="{{ 'win' if it.winrate >= 50 else 'loss' }}">{{ "%.0f"|format(it.winrate) }} %</td></tr>
+      {% endfor %}</tbody>
+    </table>
+    {% else %}<p class="note">Pas de données.</p>{% endif %}
+    {% endif %}
+  </div>
+{% endfor %}
+</div>
+
+{% if detail.enemies %}
+<section class="duos">
+  <h2>Botlanes affrontées</h2>
+  <table class="duo-table">
+    <thead><tr><th>Botlane ennemie</th><th>Parties</th><th>Winrate du duo</th></tr></thead>
+    <tbody>{% for e in detail.enemies %}
+      <tr onclick="location.href=this.querySelector('a').href">
+        <td><a class="pair" href="{{ url_for('duo', adc=adc, sup=sup, tier=filters.tier, patch=filters.patch or '', enemy_adc=e.adc, enemy_sup=e.sup) }}">{{ champ(e.adc_c) }}<i>+</i>{{ champ(e.sup_c) }}</a></td>
+        <td>{{ e.games }}</td>
+        <td class="{{ 'win' if e.winrate >= 50 else 'loss' }}">{{ "%.0f"|format(e.winrate) }} %</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+{% endif %}
+
+<script>window.CHAMPS = {{ champs|tojson }};</script>
+<script src="{{ url_for('static', filename='combo.js') }}"></script>
+</body>
+</html>

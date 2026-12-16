@@ -1,0 +1,2 @@
+  {% macro champ(c, size='') %}{% if c.icon %}<img class="ic {{ size }}" src="{{ c.icon }}" alt="" title="{{ c.name }}" loading="lazy">{% endif %}<span>{{ c.name }}</span>{% endmacro %}
+  {% macro slot(o) %}{% if o and o.icon %}<img class="ic sm" src="{{ o.icon }}" alt="" title="{{ o.name }}" loading="lazy">{% elif o %}<span class="ic sm ph" title="{{ o.name }}">?</span>{% else %}<span class="ic sm ph"></span>{% endif %}{% endmacro %}

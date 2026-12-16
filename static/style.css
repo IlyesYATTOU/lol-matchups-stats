@@ -1,0 +1,94 @@
+  body { font-family: system-ui, sans-serif; background: #0f1419; color: #e6e6e6; margin: 0; padding: 24px; }
+  h1 { margin: 0 0 16px; font-size: 1.6rem; }
+  form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;
+         background: #1a2330; padding: 16px; border-radius: 10px; }
+  label { display: flex; flex-direction: column; font-size: .85rem; color: #9fb0c3; gap: 4px; }
+  select { padding: 7px; background: #0f1419; color: #e6e6e6; border: 1px solid #2c3a4d; border-radius: 6px; }
+  button { grid-column: 1 / -1; padding: 10px; background: #c89b3c; color: #111; border: 0;
+           border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 1rem; }
+  .cards { display: flex; gap: 12px; flex-wrap: wrap; margin: 20px 0 8px; }
+  .card { background: #1a2330; padding: 14px 18px; border-radius: 10px; min-width: 150px; }
+  .card span { color: #9fb0c3; font-size: .85rem; }
+  .card b { display: block; font-size: 1.6rem; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: .9rem; }
+  th, td { padding: 7px 8px; border-bottom: 1px solid #22303f; text-align: left; }
+  th { color: #9fb0c3; font-weight: 600; }
+  .win { color: #5cd17a; font-weight: 600; }
+  .loss { color: #ff6b6b; font-weight: 600; }
+  .note { color: #9fb0c3; font-size: .85rem; line-height: 1.4; }
+  code { background: #1a2330; padding: 2px 5px; border-radius: 4px; }
+  .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .7); display: flex;
+             align-items: center; justify-content: center; padding: 16px; }
+  .overlay[hidden] { display: none; }
+  .modal { display: block; background: #1a2330; padding: 24px; border-radius: 12px; width: min(420px, 100%); }
+  .modal h2 { margin: 0 0 8px; font-size: 1.3rem; }
+  .modal input { width: 100%; box-sizing: border-box; padding: 10px; margin: 12px 0; background: #0f1419;
+                 color: #e6e6e6; border: 1px solid #2c3a4d; border-radius: 6px; font-family: monospace; }
+  .modal button:disabled { opacity: .6; cursor: wait; }
+  .msg { min-height: 1.3em; font-size: .9rem; margin: 10px 0 0; color: #9fb0c3; }
+  .msg.err, .note.err { color: #ff6b6b; }
+  .msg.ok { color: #5cd17a; }
+  a { color: #c89b3c; font-size: .85rem; }
+  .crawl { background: #1a2330; padding: 16px; border-radius: 10px; margin: 16px 0; }
+  .crawl h2 { margin: 0 0 10px; font-size: 1.1rem; }
+  .crawl .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; }
+  .crawl label { width: 130px; }
+  .crawl .tiers { flex-direction: row; align-items: center; gap: 10px; width: auto; }
+  .crawl input[type=number] { padding: 7px; background: #0f1419; color: #e6e6e6; border: 1px solid #2c3a4d; border-radius: 6px; }
+  .crawl button { grid-column: auto; padding: 8px 16px; }
+  .crawl button.stop { background: #ff6b6b; }
+  .crawl button:disabled { opacity: .5; cursor: not-allowed; }
+  .bar { height: 10px; background: #0f1419; border-radius: 5px; overflow: hidden; margin: 12px 0 6px; }
+  .bar > div { height: 100%; width: 0; background: #c89b3c; transition: width .4s; }
+  .ic { width: 28px; height: 28px; border-radius: 4px; vertical-align: middle; }
+  .ic.sm { width: 24px; height: 24px; }
+  .ic.ph { display: inline-block; background: #0f1419; border: 1px solid #22303f; box-sizing: border-box; text-align: center; line-height: 22px; color: #9fb0c3; }
+  .pair { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .pair i { color: #9fb0c3; font-style: normal; margin: 0 4px; }
+  tr.m { cursor: pointer; }
+  tr.m:hover, tr.m:focus-visible { background: #1a2330; outline: none; }
+  .chev { display: inline-block; color: #9fb0c3; transition: transform .15s; }
+  tr.m[aria-expanded=true] .chev { transform: rotate(90deg); }
+  tr.detail > td { background: #131b25; padding: 12px; }
+  tr.detail[hidden] { display: none; }
+  .teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; }
+  .team h3 { margin: 0 0 6px; font-size: .95rem; }
+  table.draft { margin: 0; font-size: .85rem; }
+  table.draft td { vertical-align: middle; }
+  table.draft tr.lane td:first-child { font-weight: 600; }
+  .player a { font-size: .85rem; text-decoration: none; }
+  .player a:hover { text-decoration: underline; }
+  .slots { white-space: nowrap; }
+  .slots .ic { margin-right: 2px; }
+  .combo { position: relative; }
+  .combo-input { width: 100%; box-sizing: border-box; padding: 7px 7px 7px 36px; background: #0f1419 no-repeat 6px center / 24px;
+                 color: #e6e6e6; border: 1px solid #2c3a4d; border-radius: 6px; }
+  .combo-list { position: absolute; z-index: 10; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 0; list-style: none;
+                max-height: 280px; overflow-y: auto; background: #0f1419; border: 1px solid #2c3a4d; border-radius: 6px; }
+  .combo-list[hidden] { display: none; }
+  .combo-list li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; cursor: pointer; color: #e6e6e6; }
+  .combo-list li img { width: 24px; height: 24px; border-radius: 4px; }
+  .combo-list li.active, .combo-list li:hover { background: #22303f; }
+
+.duos { margin: 24px 0; }
+.duos h2 { margin: 0 0 6px; font-size: 1.2rem; }
+.duo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 20px; }
+.duo-grid h3, .role h3 { margin: 10px 0 0; font-size: 1rem; }
+.duo-table tbody tr { cursor: pointer; }
+.duo-table tbody tr:hover { background: #1a2330; }
+.duo-table a, .pair a, a.pair { color: #e6e6e6; text-decoration: none; font-size: .9rem; }
+.back { display: inline-block; margin-bottom: 8px; }
+.duo-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 6px 0 16px; }
+.duo-head h1 { margin: 0; }
+.duo-head .ic { width: 44px; height: 44px; }
+.matchup { margin: 16px 0; }
+.matchup form { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+.matchup label { width: 220px; }
+.matchup button { grid-column: auto; padding: 8px 16px; }
+.matchup a.reset { align-self: center; }
+.roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 20px; }
+.role { background: #1a2330; padding: 14px; border-radius: 10px; }
+.role table { margin-top: 6px; }
+.bar-cell { min-width: 90px; }
+.bar-cell .mini { height: 6px; background: #0f1419; border-radius: 3px; overflow: hidden; }
+.bar-cell .mini > div { height: 100%; background: #c89b3c; }
