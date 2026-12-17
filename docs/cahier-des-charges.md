@@ -77,6 +77,7 @@ Rôle pour lequel le script est d'abord conçu (voir « Le script en bref »). L
 | Qui a posé chaque ward | Script (incertain) | Attribution à notre support |
 | Camps du côté bot et du dragon (fait / pas fait) | Script | Support présent quand le jungler farme, ou support qui vole des camps |
 | Nombre de wards posées / détruites, vision score | Fichier / API | Déjà disponible |
+TEMPS PASSÉ A COTE DE L'ADC
 
 ## Fonctionnement attendu
 
