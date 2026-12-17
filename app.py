@@ -7,7 +7,7 @@ import os
 import re
 from urllib.parse import quote
 
-from flask import Flask, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, g, jsonify, redirect, render_template, request, session, url_for
 
 import config
 import db
@@ -15,7 +15,8 @@ import crawl_service
 import ddragon
 import macro
 import rofl
-from riot_client import PLATFORM_LABELS, REGION_BY_PLATFORM, RiotAuthError, RiotClient, RiotError, estimate_seconds
+from riot_client import (PLATFORM_LABELS, REGION_BY_PLATFORM, RiotAuthError, RiotClient, RiotError, estimate_seconds,
+                         expired_key_message)
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 6 * 1024 * 1024  # seuls le début et la fin d'un .rofl sont envoyés
@@ -52,17 +53,23 @@ def read_filters(args):
     }
 
 
-def validate_key(key):
-    """Renvoie (ok, message) après un appel réel à l'API Riot."""
+def key_state(key):
+    """Vérifie la clé auprès de Riot : (état, message), état = ok | missing | expired | unknown (Riot injoignable)."""
     if not key:
-        return False, "Saisis une clé API."
+        return "missing", "Saisis une clé API."
     try:
         RiotClient(key, PLATFORM).check_key()
-        return True, "Clé valide."
+        return "ok", "Clé valide."
     except RiotAuthError:
-        return False, "Cette clé ne fonctionne pas : Riot l'a refusée, elle est probablement expirée."
+        return "expired", expired_key_message()
     except RiotError:
-        return False, "Impossible de vérifier la clé : l'API Riot ne répond pas, réessaie dans un instant."
+        return "unknown", "Impossible de vérifier la clé : l'API Riot ne répond pas, réessaie dans un instant."
+
+
+def validate_key(key):
+    """Renvoie (ok, message) après un appel réel à l'API Riot."""
+    state, message = key_state(key)
+    return state == "ok", message
 
 
 def is_authed():
@@ -70,10 +77,18 @@ def is_authed():
     if session.get("authed"):
         return True
     key = config.get_api_key()
-    if key and validate_key(key)[0]:
-        session["authed"] = True
-        return True
+    if key:
+        ok, message = validate_key(key)
+        if ok:
+            session["authed"] = True
+            return True
+        g.key_error = message  # affiché dans le popup (clé expirée + lien pour la régénérer)
     return False
+
+
+@app.context_processor
+def inject_key_error():
+    return {"key_error": g.get("key_error", "")}
 
 
 DPM_URL = "https://dpm.lol/{name}-{tag}"
@@ -408,13 +423,24 @@ def crawl_status():
     return jsonify({"ok": True, **crawl_job.status()})
 
 
-@app.route("/logout")
+@app.route("/api/key/status")
+def key_status():
+    """État de la clé pour le bouton de la navbar. Session déjà validée : aucun appel à Riot."""
+    if session.get("authed"):
+        return jsonify({"state": "ok", "message": "Clé valide."})
+    state, message = key_state(config.get_api_key())
+    if state == "ok":
+        session["authed"] = True
+    return jsonify({"state": state, "message": message if state != "missing" else "Aucune clé enregistrée."})
+
+
+@app.route("/logout", methods=["POST"])  # POST seulement : un simple lien ou un préchargement ne doit jamais effacer la clé
 def logout():
-    """Oublie la clé : retire-la du .env et ferme la session."""
+    """Oublie la clé : retire-la du .env et ferme la session (bouton « Oublier la clé » du popup)."""
     crawl_job.stop()
     config.remove_env_var("RIOT_API_KEY")
     session.clear()
-    return redirect(url_for("home"))
+    return jsonify({"ok": True})
 
 
 if __name__ == "__main__":

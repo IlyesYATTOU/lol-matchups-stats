@@ -297,7 +297,7 @@ def test_sorts_assistances_inventaires_dans_les_donnees_de_la_visionneuse():
     assert p1["tp"] and p1["spells"][0] == {"id": 12, "name": "Téléportation", "icon": "tp.png"}
     assert not data["players"][1]["tp"]
     assert data["events"][0]["assists"] == [2, 3]
-    assert data["inventories"][2][-1] == [125_000, [3006]] and data["items"][3006]["icon"] == "b.png"
+    assert data["inventories"][2][-1] == [125_000, [3340, 3006]] and data["items"][3006]["icon"] == "b.png"
 
 
 # ---------- téléportations devinées ----------
@@ -391,5 +391,152 @@ def test_atlas_de_depart_dans_les_donnees_de_la_visionneuse():
             m["info"]["participants"][4]["teamPosition"] = "UTILITY"
             return m
     data = macro.build_macro(Sup(), "EUW1_1", None, None)
-    assert data["inventories"][5] == [[0, [3865]]] and data["inventories"][1] == [[0, []]]
+    assert data["inventories"][5] == [[0, [3340, 3865]]] and data["inventories"][1] == [[0, [3340]]]
     assert 3865 in data["items"]                                 # son icône est demandée au navigateur
+
+
+# ---------- Smite primordial (familier de jungle consommé) ----------
+
+def test_smite_primordial_detecte_par_la_consommation_du_familier():
+    ev = [
+        {"t": 10_000, "pid": 2, "type": "ITEM_PURCHASED", "itemId": 1101},
+        {"t": 900_000, "pid": 2, "type": "ITEM_DESTROYED", "itemId": 1101},        # évolution finale : l'objet est consommé
+        {"t": 1_200_000, "pid": 2, "type": "ITEM_DESTROYED", "itemId": 1102},      # un seul Smite primordial par joueur
+        {"t": 700_000, "pid": 7, "type": "ITEM_SOLD", "itemId": 1103},             # revendu : pas une évolution
+        {"t": 650_000, "pid": 8, "type": "ITEM_DESTROYED", "itemId": 1106},        # autre identifiant du même familier (vent)
+        {"t": 400_000, "pid": 3, "type": "ITEM_DESTROYED", "itemId": 3865},        # pas un familier
+    ]
+    assert macro.detect_primal_smites(ev) == [{"pid": 8, "t": 650_000, "pet": "gustwalker"},
+                                              {"pid": 2, "t": 900_000, "pet": "scorchclaw"}]
+
+
+def test_smite_et_balise_dans_les_donnees_de_la_visionneuse():
+    class Jungle(FakeRiot):
+        def timeline(self, match_id):
+            tl = super().timeline(match_id)
+            tl["info"]["frames"][2]["events"] += [
+                {"type": "ITEM_PURCHASED", "timestamp": 90_000, "participantId": 2, "itemId": 1103},
+                {"type": "ITEM_DESTROYED", "timestamp": 140_000, "participantId": 2, "itemId": 1103},
+                {"type": "ITEM_PURCHASED", "timestamp": 100_000, "participantId": 2, "itemId": 3340},
+                {"type": "ITEM_PURCHASED", "timestamp": 110_000, "participantId": 2, "itemId": 2055},
+            ]
+            return tl
+    data = macro.build_macro(Jungle(), "EUW1_1", None, None)
+    assert data["smites"] == [{"pid": 2, "t": 140_000, "pet": "mosstomper"}]
+    for pet in ("scorchclaw", "gustwalker", "mosstomper"):
+        assert data["icons"]["smite_" + pet].endswith("_smite.png")
+    assert "vision" not in data
+    state = dict((t, items) for t, items in data["inventories"][2])
+    assert state[110_000] == [1103, 3340, 2055] and state[140_000] == [3340, 2055]
+
+
+# ---------- clé expirée : message clair + lien pour la régénérer ----------
+
+def test_message_de_cle_expiree():
+    import riot_client
+    msg = riot_client.expired_key_message(401)
+    assert msg.startswith("Clé API expirée") and "https://developer.riotgames.com/" in msg
+    assert "expirée" in riot_client.expired_key_message(403) and "403" in riot_client.expired_key_message(403)
+
+
+def test_cle_refusee_par_riot_dans_la_route_et_le_popup(monkeypatch, tmp_path):
+    import app as appmod
+    import riot_client
+    monkeypatch.setenv("LOL_DB", str(tmp_path / "t.db"))
+
+    class Expired:
+        def __init__(self, key, platform, limiter=None):
+            pass
+
+        def match(self, match_id):
+            raise riot_client.RiotAuthError(riot_client.expired_key_message())
+
+        def check_key(self):
+            raise riot_client.RiotAuthError(riot_client.expired_key_message())
+    monkeypatch.setattr(appmod, "RiotClient", Expired)
+    monkeypatch.setattr(appmod.config, "get_api_key", lambda: "RGAPI-vieille")
+    monkeypatch.setattr(appmod.ddragon, "get_assets", lambda: {})
+    c = appmod.app.test_client()
+    with c.session_transaction() as s:
+        s["authed"] = True
+    r = post(c, match_id="EUW1_123456789")
+    assert r.status_code == 401 and "Clé API expirée" in r.get_json()["message"] and "developer.riotgames.com" in r.get_json()["message"]
+    # sans session : la page s'ouvre sur le popup, qui dit déjà que la clé est expirée et donne le lien
+    page = appmod.app.test_client().get("/macro").get_data(as_text=True)
+    assert 'data-initial="Clé API expirée' in page and "https://developer.riotgames.com/" in page
+    ok, message = appmod.validate_key("RGAPI-vieille")
+    assert not ok and message.startswith("Clé API expirée")
+
+
+# ---------- bouton de clé API (navbar + popup) ----------
+
+def _fresh_app(monkeypatch, tmp_path, key, state):
+    """App avec une clé simulée (jamais le vrai .env) : state = ok | expired | down."""
+    import app as appmod
+    import riot_client
+    monkeypatch.setenv("LOL_DB", str(tmp_path / "t.db"))
+
+    class Stub:
+        def __init__(self, k, platform, limiter=None):
+            pass
+
+        def check_key(self):
+            if state == "expired":
+                raise riot_client.RiotAuthError(riot_client.expired_key_message())
+            if state == "down":
+                raise riot_client.RiotError("injoignable")
+    monkeypatch.setattr(appmod, "RiotClient", Stub)
+    monkeypatch.setattr(appmod.config, "get_api_key", lambda: key)
+    return appmod
+
+
+def test_le_bouton_de_cle_est_sur_toutes_les_pages(monkeypatch, tmp_path):
+    appmod = _fresh_app(monkeypatch, tmp_path, None, "ok")
+    for url in ("/", "/macro", "/2v2"):
+        page = appmod.app.test_client().get(url).get_data(as_text=True)
+        assert 'id="navKeyBtn"' in page and 'id="keyOverlay"' in page and "keymodal.js" in page, url
+    assert "/logout" not in appmod.app.test_client().get("/").get_data(as_text=True)    # plus de lien qui efface la clé
+
+
+def test_etat_de_la_cle(monkeypatch, tmp_path):
+    for key, state, expected in [(None, "ok", "missing"), ("RGAPI-a", "ok", "ok"), ("RGAPI-a", "expired", "expired"), ("RGAPI-a", "down", "unknown")]:
+        appmod = _fresh_app(monkeypatch, tmp_path, key, state)
+        d = appmod.app.test_client().get("/api/key/status").get_json()
+        assert d["state"] == expected, (key, state, d)
+    assert "expirée" in d["message"] or d["state"] == "unknown"
+    appmod = _fresh_app(monkeypatch, tmp_path, "RGAPI-a", "expired")
+    c = appmod.app.test_client()
+    with c.session_transaction() as s:
+        s["authed"] = True
+    assert c.get("/api/key/status").get_json()["state"] == "ok"       # session déjà validée : pas d'appel à Riot
+
+
+def test_oublier_la_cle_seulement_en_post(monkeypatch, tmp_path):
+    appmod = _fresh_app(monkeypatch, tmp_path, "RGAPI-a", "ok")
+    removed = []
+    monkeypatch.setattr(appmod.config, "remove_env_var", lambda name: removed.append(name))
+    c = appmod.app.test_client()
+    assert c.get("/logout").status_code == 405 and removed == []      # un lien ou un préchargement n'efface rien
+    r = c.post("/logout")
+    assert r.get_json() == {"ok": True} and removed == ["RIOT_API_KEY"]
+
+
+# ---------- farm ----------
+
+def test_farm_par_frame_sbires_et_jungle():
+    class Farm(FakeRiot):
+        def timeline(self, match_id):
+            tl = super().timeline(match_id)
+            pf = tl["info"]["frames"][2]["participantFrames"]["4"]
+            pf["minionsKilled"], pf["jungleMinionsKilled"] = 61, 12
+            return tl
+    data = macro.build_macro(Farm(), "EUW1_1", None, None)
+    assert data["frames"][2]["cs"]["4"] == 73 and data["frames"][2]["cs"]["1"] == 0     # sbires + monstres de la jungle
+    assert data["frames"][0]["cs"]["4"] == 0
+
+
+def test_balise_de_depart_et_remplacement():
+    ev = [{"t": 60_000, "pid": 1, "type": "ITEM_PURCHASED", "itemId": 3364}]    # deward acheté à 1:00
+    snaps = macro.build_inventories(ev, [1, 2], {1: [3340], 2: [3340]})
+    assert snaps[1][0] == [0, [3340]] and snaps[1][-1] == [60_000, [3364]]        # la ward est remplacée, pas ajoutée
+    assert snaps[2] == [[0, [3340]]]                                              # sans achat : ward dès 0:00

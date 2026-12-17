@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}LoL Stats{% endblock %}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script src="{{ url_for('static', filename='linkify.js') }}"></script>
 </head>
 <body>
 <header class="nav">
@@ -15,13 +16,17 @@
       <a href="{{ url_for('macro_page') }}" {% if request.endpoint == 'macro_page' %}aria-current="page"{% endif %}>Rofl2Macro</a>
     </nav>
     <div class="nav-end">
-      {% if authed %}<a href="{{ url_for('logout') }}">Changer de clé API</a>{% endif %}
+      <button type="button" class="key-btn" id="navKeyBtn" data-state="unknown" title="Gérer la clé API Riot">
+        <span class="dot" aria-hidden="true"></span><span id="navKeyLabel">Clé API</span>
+      </button>
     </div>
   </div>
 </header>
 <main class="page">
 {% block content %}{% endblock %}
 </main>
+{% include '_keymodal.html' %}
+<script src="{{ url_for('static', filename='keymodal.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

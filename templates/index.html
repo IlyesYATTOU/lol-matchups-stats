@@ -173,7 +173,6 @@
 {% endif %}
 {% endif %}
 
-{% include '_keymodal.html' %}
 {% endblock %}
 
 {% block scripts %}
@@ -225,7 +224,7 @@
     if (s.errors) txt += ` · ${s.errors} erreur(s)`;
     if (s.other_patch) txt += ` · ${s.other_patch} hors patchs ciblés (ignorées)`;
     if (d.total_matches) txt += ` · ${d.total_matches} parties en base`;
-    $('cStatus').textContent = txt;
+    setMessage($('cStatus'), txt);  // un lien de régénération de clé peut y figurer
     $('cStatus').className = 'note' + (d.status === 'error' ? ' err' : '');
     if (active && !timer) timer = setInterval(pollCrawl, 2000);
     if (!active && timer) { clearInterval(timer); timer = null; }
@@ -240,19 +239,19 @@
                                last_patches: $('cLast3').checked,
                                tiers: [...document.querySelectorAll('.cTier:checked')].map(c => c.value) }) });
       const d = await r.json();
-      if (!d.ok) $('cStatus').textContent = d.message;
+      if (!d.ok) setMessage($('cStatus'), d.message);
       pollCrawl();
     });
     $('cPurge').addEventListener('click', async () => {
       const pv = await (await fetch('/api/purge/preview')).json();
-      if (!pv.ok) { $('cStatus').textContent = pv.message; return; }
+      if (!pv.ok) { setMessage($('cStatus'), pv.message); return; }
       if (!pv.matches) { $('cStatus').textContent = `Rien à purger : toute la base est dans les 3 derniers patchs (${pv.keep.join(', ')}).`; return; }
       const detail = Object.entries(pv.old).map(([p, n]) => `${p} : ${n}`).join(', ');
       if (!confirm(`Supprimer définitivement ${pv.matches} parties (${detail}) ?\nOn garde ${pv.keep.join(', ')}. Cette action est irréversible.`)) return;
       $('cPurge').disabled = true;
       const r = await fetch('/api/purge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true }) });
       const d = await r.json();
-      if (!d.ok) { $('cStatus').textContent = d.message; $('cPurge').disabled = false; return; }
+      if (!d.ok) { setMessage($('cStatus'), d.message); $('cPurge').disabled = false; return; }
       $('cStatus').textContent = `${d.matches} parties supprimées (patchs conservés : ${d.keep.join(', ')}).`;
       setTimeout(() => location.reload(), 1500);
     });

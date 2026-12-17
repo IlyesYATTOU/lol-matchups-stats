@@ -1,41 +1,18 @@
-{# Popup de saisie de la clé API : à inclure dans les pages qui en dépendent (variable `locked`). #}
-<div class="overlay" id="keyOverlay" {% if not locked %}hidden{% endif %}>
-  <form class="modal" id="keyForm" autocomplete="off">
-    <h2>Clé API Riot</h2>
-    <p class="note">Saisis ta clé de développement (RGAPI-…). Elle est vérifiée auprès de Riot avant l'accès à l'app.</p>
-    <input type="password" id="keyInput" placeholder="RGAPI-xxxxxxxx" required>
-    <button type="submit" id="keyBtn">Vérifier la clé</button>
-    <p class="msg" id="keyMsg" role="alert"></p>
+{# Popup de la clé API, inclus par base.html sur toutes les pages. Ouvert par le bouton de la navbar ; s'ouvre seul et ne
+   peut pas être fermé quand la page a besoin d'une clé valide (variable `locked`). Logique : static/keymodal.js. #}
+<div class="overlay" id="keyOverlay" data-locked="{{ 1 if locked else 0 }}" {% if not locked %}hidden{% endif %}>
+  <form class="modal" id="keyForm" autocomplete="off" role="dialog" aria-modal="true" aria-labelledby="keyTitle">
+    {% if not locked %}<button type="button" class="modal-close" id="keyClose" aria-label="Fermer">✕</button>{% endif %}
+    <h2 id="keyTitle">Clé API Riot</h2>
+    <p class="key-status">État actuel : <span class="chip" id="keyState" data-state="unknown">vérification…</span></p>
+    <p class="note">Colle ta clé de développement (RGAPI-…). Elle expire toutes les 24 h : génère-en une nouvelle en un clic, puis reviens ici.</p>
+    <a class="btn-link" href="https://developer.riotgames.com/" target="_blank" rel="noopener noreferrer">Générer une clé sur developer.riotgames.com ↗</a>
+    <div class="key-field">
+      <input type="password" id="keyInput" placeholder="RGAPI-xxxxxxxx" required spellcheck="false" autocapitalize="off">
+      <button type="button" class="eye" id="keyEye" aria-label="Afficher la clé" title="Afficher / masquer la clé">Voir</button>
+    </div>
+    <button type="submit" id="keyBtn">Vérifier et enregistrer</button>
+    <p class="msg{% if key_error %} err{% endif %}" id="keyMsg" role="alert" data-initial="{{ key_error }}"></p>
+    <button type="button" class="link-danger" id="keyForget" hidden>Oublier la clé enregistrée</button>
   </form>
 </div>
-<script>
-  document.getElementById('keyForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById('keyBtn');
-    const msg = document.getElementById('keyMsg');
-    const key = document.getElementById('keyInput').value.trim();
-    btn.disabled = true;
-    msg.className = 'msg';
-    msg.textContent = 'Vérification auprès de Riot…';
-    try {
-      const r = await fetch('/api/key', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key }),
-      });
-      const data = await r.json();
-      if (data.ok) {
-        msg.className = 'msg ok';
-        msg.textContent = data.message;
-        location.reload();
-        return;
-      }
-      msg.className = 'msg err';
-      msg.textContent = data.message;
-    } catch (err) {
-      msg.className = 'msg err';
-      msg.textContent = 'Erreur réseau : ' + err;
-    }
-    btn.disabled = false;
-  });
-</script>

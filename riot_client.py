@@ -35,8 +35,17 @@ class RiotError(Exception):
     pass
 
 
+KEY_URL = "https://developer.riotgames.com/"  # page où régénérer la clé de développement (valable 24 h)
+
+
 class RiotAuthError(RiotError):
     """Clé absente, invalide ou expirée."""
+
+
+def expired_key_message(status=401):
+    """Message affiché quand Riot refuse la clé : dit qu'elle est expirée et où la régénérer."""
+    head = "Clé API expirée" if status == 401 else f"Clé API refusée (HTTP {status}), probablement expirée"
+    return f"{head}. Régénère-la sur {KEY_URL} puis colle-la dans l'interface (ou dans .env)."
 
 
 class RateLimiter:
@@ -97,10 +106,7 @@ class RiotClient:
             if r.status_code == 404:
                 return None
             if r.status_code in (401, 403):
-                raise RiotAuthError(
-                    f"Clé refusée (HTTP {r.status_code}) : elle est probablement expirée. "
-                    "Régénère-la sur developer.riotgames.com et mets-la à jour dans .env (ou via l'interface)."
-                )
+                raise RiotAuthError(expired_key_message(r.status_code))
             if r.status_code == 429:
                 time.sleep(float(r.headers.get("Retry-After", 2)) + 0.5)
                 continue

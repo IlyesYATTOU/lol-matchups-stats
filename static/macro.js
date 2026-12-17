@@ -35,8 +35,12 @@
   const W = canvas.width;
   let data = null, series = {}, goldSeries = {}, teamOf = {}, images = {}, mapImg = null, hidden = new Set();
   let recallsBy = {}, jumpsBy = {}, deathsBy = {}, structures = [], tpBy = {};
-  let trailOff = new Set(), rows = {}, killsBy = {}, deathsAt = {}, assistsBy = {}, levelSeries = {}, invBy = {};
-  let nav = null, navPromise = null, iconImgs = {};
+  let csSeries = {}, trailOff = new Set(), rows = {}, killsBy = {}, deathsAt = {}, assistsBy = {}, levelSeries = {}, invBy = {};
+  const TRINKETS = [3340, 3363, 3364];  // balise camouflée (ward), altération divinatoire (balise bleue), brouilleur oraculaire (deward)
+  const TRINKET_KIND = { 3340: ['ward', 'Ward'], 3364: ['sweeper', 'Deward'], 3363: ['farsight', 'Balise bleue'] };
+  const CONTROL_WARD = 2055;  // balise de contrôle (rose)
+  const SMITE = 11, PET_NAME = { scorchclaw: 'Scorchclaw', gustwalker: 'Gustwalker', mosstomper: 'Mosstomper' };
+  let nav = null, navPromise = null, iconImgs = {}, pairs = [], smiteBy = {};
   let view = { s: 1, ox: 0, oy: 0 };  // zoom : échelle et décalage (pixels du canvas)
   let obj = null, killsCredit = [], lastSec = -1;
   let t = 0, endT = 0, playing = false, last = 0;
@@ -356,7 +360,7 @@
     const soon = left => (left < 30000 ? 'soon' : '');
     const untilOrPresent = (pit, label, next, icon, iconUp = icon) => time < next
       ? { pit, label, icon, map: mmss(next - time), cls: soon(next - time) }
-      : { pit, label, icon: iconUp, map: 'présent', cls: 'up' };
+      : { pit, label, icon: iconUp, map: '', cls: 'up' };  // objectif présent : l'icône seule
 
     // Dragons : 4 dragons d'une même équipe = âme, plus de dragon élémentaire ensuite.
     const count = { 100: 0, 200: 0 };
@@ -380,7 +384,7 @@
 
     if (!obj.heralds.some(k => k.t <= time)) {
       if (time < ms(R.herald.spawn)) rows.push({ pit: 'baron', label: 'Héraut', icon: 'herald', map: mmss(ms(R.herald.spawn) - time), cls: soon(ms(R.herald.spawn) - time) });
-      else if (time < ms(R.herald.despawn)) rows.push({ pit: 'baron', label: 'Héraut', icon: 'herald', map: `présent · ${mmss(ms(R.herald.despawn) - time)}`, cls: 'up' });
+      else if (time < ms(R.herald.despawn)) rows.push({ pit: 'baron', label: 'Héraut', icon: 'herald', map: mmss(ms(R.herald.despawn) - time), cls: 'up' });
     }
 
     const killed = obj.grubs.filter(k => k.t <= time).length;
@@ -405,7 +409,7 @@
       rows.forEach((r, i) => {
         const icon = iconReady(r.icon), label = icon ? '' : `${r.label}  `, value = r.map;
         const iconW = icon ? 30 : 0;  // icône du jeu, sinon le nom en texte
-        const w1 = iconW || ctx.measureText(label).width, w2 = ctx.measureText(value).width, pad = 8, w = w1 + w2 + pad * 2 + (icon ? 4 : 0), h = icon ? 36 : 30;
+        const w1 = iconW || ctx.measureText(label).width, w2 = value ? ctx.measureText(value).width : 0, pad = 8, w = w1 + w2 + pad * 2 + (icon && value ? 4 : 0), h = icon ? 36 : 30;
         const cx = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, x)), cy = y - 34 - i * (h + 5);
         ctx.fillStyle = 'rgba(15,20,25,.85)'; ctx.strokeStyle = 'rgba(159,176,195,.4)'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h, 7); ctx.fill(); ctx.stroke();
@@ -489,7 +493,8 @@
     return found;
   }
 
-  // Panneau des joueurs : niveau, KDA, or et objets à l'instant courant (mis à jour une fois par seconde de jeu).
+  // Panneau des joueurs : niveau, KDA, objets, balise, Smite à l'instant courant (une fois par seconde de jeu),
+  // puis, entre chaque duel de rôle, les deux golds avec > < ou =.
   function updateRoster() {
     for (const p of data.players) {
       const row = rows[p.id];
@@ -497,12 +502,39 @@
       const k = (killsBy[p.id] || []).filter(x => x <= t).length, d = (deathsAt[p.id] || []).filter(x => x <= t).length;
       const a = (assistsBy[p.id] || []).filter(x => x <= t).length;
       row.kda.textContent = `${k}/${d}/${a}`;
-      row.gold.textContent = Math.round(valueAt(goldSeries[p.id], t)).toLocaleString('fr-FR');
+      row.cs.textContent = Math.round(valueAt(csSeries[p.id], t));  // farm à la minute près, interpolé
+      // mort : icône grisée avec le décompte de réapparition (estimé), comme sur la carte
+      const dead = (deathsBy[p.id] || []).find(x => t >= x.t && t < x.respawn);
+      row.card.classList.toggle('dead', !!dead);
+      row.rs.textContent = dead ? Math.ceil((dead.respawn - t) / 1000) : '';
       const lv = lastBefore(levelSeries[p.id], t);
       row.lv.textContent = lv ? lv.v : 1;
       const snap = lastBefore(invBy[p.id], t), ids = snap ? snap.items : [];
       const key = ids.join(',');
-      if (key !== row.itemKey) { row.itemKey = key; renderItems(row.items, ids); }
+      if (key !== row.itemKey) {
+        row.itemKey = key;
+        renderItems(row.items, ids.filter(id => !TRINKETS.includes(id) && id !== CONTROL_WARD));
+        renderTrinket(row, ids.filter(id => TRINKETS.includes(id)).pop(), ids.filter(id => id === CONTROL_WARD).length);
+      }
+      // Smite : devient primordial (icône aux couleurs du familier) quand le familier de jungle est consommé
+      const up = smiteBy[p.id], primal = up && t >= up.t;
+      if (row.smite && row.smitePrimal !== !!primal) {
+        row.smitePrimal = !!primal;
+        const url = primal && (data.icons || {})['smite_' + up.pet];
+        if (url) row.smite.src = url; else row.smite.src = row.smiteBase;
+        row.smite.title = primal ? `Smite primordial (${PET_NAME[up.pet] || 'familier'}, à ${fmt(up.t)}) : le familier de jungle est arrivé à son évolution finale`
+          : row.smiteName;
+      }
+    }
+    for (const pr of pairs) {
+      if (!pr.b || !pr.r) continue;
+      const gb = valueAt(goldSeries[pr.b.id], t), gr = valueAt(goldSeries[pr.r.id], t), diff = gb - gr;
+      const even = Math.abs(diff) < 50, lead = even ? '' : diff > 0 ? 'blue' : 'red';
+      pr.gB.textContent = kgold(gb); pr.gR.textContent = kgold(gr);
+      pr.gB.classList.toggle('lead', lead === 'blue'); pr.gR.classList.toggle('lead', lead === 'red');
+      pr.sign.textContent = even ? '=' : diff > 0 ? '>' : '<';
+      pr.sign.className = 'sign ' + lead;
+      pr.mid.title = `Or : ${Math.round(gb).toLocaleString('fr-FR')} contre ${Math.round(gr).toLocaleString('fr-FR')}`;
     }
   }
 
@@ -519,6 +551,20 @@
       box.appendChild(slot);
     }
     for (let i = counts.size; i < 6; i++) { const e = document.createElement('span'); e.className = 'slot empty'; box.appendChild(e); }
+  }
+
+  // Emplacement de balise : ward, deward ou balise bleue (bordure et nom selon le type) ; les balises de contrôle (roses)
+  // du joueur sont comptées dans une pastille dessus.
+  function renderTrinket(row, id, pink) {
+    const info = id ? (data.items || {})[id] || {} : null, kind = id ? TRINKET_KIND[id] : null;
+    row.trinket.className = 'slot trinket' + (id ? ' ' + (kind ? kind[0] : '') : ' empty');
+    row.trinket.title = (kind ? kind[1] : id ? (info.name || `Objet ${id}`) : 'Pas de balise') +
+      (pink ? ` · ${pink} balise${pink > 1 ? 's' : ''} de contrôle` : '');
+    const kids = [];
+    if (info && info.icon) { const img = document.createElement('img'); img.src = info.icon; img.alt = info.name || ''; kids.push(img); }
+    row.pink.textContent = pink; row.pink.hidden = !pink;
+    kids.push(row.pink);
+    row.trinket.replaceChildren(...kids);
   }
 
   function drawStructures() {
@@ -723,45 +769,64 @@
     $('mTrails').checked = trailOff.size === 0;
   }
 
+  function playerCard(p, team) {
+    const card = el('div', 'pl ' + (team === 100 ? 'blue' : 'red'));
+    card.style.setProperty('--team', TEAM_COLOR[team]);
+    // ligne du haut : icône (clic = afficher / masquer), nom, sorts d'invocateur, KDA
+    const top = el('div', 'pl-top');
+    const ico = el('button', 'pl-ico'); ico.type = 'button'; ico.title = 'Afficher / masquer ce joueur sur la carte';
+    if (p.icon) { const img = el('img'); img.src = p.icon; img.alt = p.champion; ico.appendChild(img); }
+    const lv = el('span', 'lv', '1'); ico.appendChild(lv);
+    const who = el('span', 'who');
+    who.append(el('span', 'nm', p.champion), el('small', '', p.name && (p.tag ? `${p.name}#${p.tag}` : p.name)));
+    const spells = el('span', 'pl-spells');
+    let smite = null, smiteBase = '', smiteName = '';
+    for (const sp of p.spells || []) {
+      if (!sp.icon) continue;
+      const img = el('img'); img.src = sp.icon; img.alt = sp.name; img.title = sp.name + (sp.id === 12 ? ' (TP : détecté sur la carte)' : ''); spells.appendChild(img);
+      if (sp.id === SMITE) { smite = img; smiteBase = sp.icon; smiteName = sp.name; }
+    }
+    const kda = el('span', 'kda', '0/0/0'); kda.title = 'Kills / morts / assistances';
+    const cs = el('span', 'cs', '0'); cs.title = 'Farm : sbires + monstres de la jungle (à la minute près)';
+    const rs = el('span', 'rs'); rs.title = 'Réapparition estimée dans (secondes)'; ico.appendChild(rs);
+    const stats = el('span', 'pl-stats'); stats.append(kda, cs);
+    top.append(ico, who, spells, stats);
+    // ligne du bas : objets, emplacement de balise (avec le score de vision), traînée
+    const bot = el('div', 'pl-bot');
+    const items = el('span', 'pl-items');
+    const trinket = el('span', 'slot trinket empty'), pink = el('i', 'pink', '0');
+    pink.hidden = true; trinket.appendChild(pink);
+    const trail = el('button', 'pl-trail', '〰'); trail.type = 'button'; trail.title = 'Afficher / masquer la traînée de ce joueur';
+    bot.append(items, trinket, trail);
+    card.append(top, bot);
+    ico.addEventListener('click', () => { hidden.has(p.id) ? hidden.delete(p.id) : hidden.add(p.id); card.classList.toggle('off'); draw(); });
+    trail.addEventListener('click', () => { trailOff.has(p.id) ? trailOff.delete(p.id) : trailOff.add(p.id); syncTrails(); draw(); });
+    rows[p.id] = { card, kda, cs, rs, lv, items, trinket, pink, trail, smite, smiteBase, smiteName, smitePrimal: false, itemKey: null };
+    return card;
+  }
+
+  // Un duel par rôle : le joueur de l'équipe bleue face à celui de l'équipe rouge, golds et signe au milieu.
   function buildRoster() {
     const box = $('roster');
-    box.replaceChildren(); rows = {};
-    for (const team of [100, 200]) {
-      const h = el('h3', '', team === 100 ? 'Équipe bleue' : 'Équipe rouge');
-      const ul = el('ul');
-      const members = data.players.filter(p => p.team === team)
-        .sort((a, b) => (ROLE_ORDER[a.position] ?? 9) - (ROLE_ORDER[b.position] ?? 9));
-      for (const p of members) {
-        const li = el('li', 'pl');
-        li.style.setProperty('--team', TEAM_COLOR[team]);
-        // ligne du haut : icône (clic = afficher / masquer), nom, KDA, or, bouton de traînée
-        const top = el('div', 'pl-top');
-        const ico = el('button', 'pl-ico'); ico.type = 'button'; ico.title = 'Afficher / masquer ce joueur sur la carte';
-        if (p.icon) { const img = el('img'); img.src = p.icon; img.alt = p.champion; ico.appendChild(img); }
-        const lv = el('span', 'lv', '1'); ico.appendChild(lv);
-        const who = el('span', 'who');
-        const sub = el('small', '', [ROLE_LABEL[p.position], p.name && (p.tag ? `${p.name}#${p.tag}` : p.name)].filter(Boolean).join(' · '));
-        who.append(el('span', 'nm', p.champion), sub);
-        const kda = el('span', 'kda', '0/0/0'); kda.title = 'Kills / morts / assistances';
-        const gold = el('span', 'gold', '0'); gold.title = 'Or total gagné';
-        const trail = el('button', 'pl-trail', '〰'); trail.type = 'button'; trail.title = 'Afficher / masquer la traînée de ce joueur';
-        top.append(ico, who, kda, gold, trail);
-        // ligne du bas : objets, sorts d'invocateur
-        const bot = el('div', 'pl-bot');
-        const items = el('span', 'pl-items');
-        const spells = el('span', 'pl-spells');
-        for (const sp of p.spells || []) {
-          if (!sp.icon) continue;
-          const img = el('img'); img.src = sp.icon; img.alt = sp.name; img.title = sp.name + (sp.id === 12 ? ' (TP : détecté sur la carte)' : ''); spells.appendChild(img);
-        }
-        bot.append(items, spells);
-        li.append(top, bot);
-        ico.addEventListener('click', () => { hidden.has(p.id) ? hidden.delete(p.id) : hidden.add(p.id); li.classList.toggle('off'); draw(); });
-        trail.addEventListener('click', () => { trailOff.has(p.id) ? trailOff.delete(p.id) : trailOff.add(p.id); syncTrails(); draw(); });
-        rows[p.id] = { kda, gold, lv, items, trail, itemKey: null };
-        ul.appendChild(li);
-      }
-      box.append(h, ul);
+    box.replaceChildren(); rows = {}; pairs = [];
+    const team = id => data.players.filter(p => p.team === id)
+      .sort((a, b) => (ROLE_ORDER[a.position] ?? 9) - (ROLE_ORDER[b.position] ?? 9));
+    const blue = team(100), red = team(200);
+    const head = el('div', 'duel duel-head');
+    head.append(el('h3', 'blue', 'Équipe bleue'), el('span'), el('h3', 'red', 'Équipe rouge'));
+    box.appendChild(head);
+    for (let i = 0; i < Math.max(blue.length, red.length); i++) {
+      const b = blue[i], r = red[i], duel = el('div', 'duel');
+      const mid = el('div', 'duel-mid'), gB = el('b', 'g'), sign = el('span', 'sign'), gR = el('b', 'g');
+      const line = el('div', 'duel-gold'); line.append(gB, sign, gR);
+      const pos = (b || r).position, roleIcon = (data.icons || {})['role_' + pos];
+      let tag;
+      if (roleIcon) { tag = el('img', 'role'); tag.src = roleIcon; tag.alt = ROLE_LABEL[pos] || ''; } else tag = el('small', 'role', ROLE_LABEL[pos] || '');
+      tag.title = ROLE_LABEL[pos] || '';
+      mid.append(tag, line);
+      duel.append(b ? playerCard(b, 100) : el('div'), mid, r ? playerCard(r, 200) : el('div'));
+      pairs.push({ b, r, gB, gR, sign, mid });
+      box.appendChild(duel);
     }
   }
 
@@ -769,12 +834,13 @@
     await loadNav();  // murs ; sans eux (fichier absent), les trajets restent en ligne droite
     data = d; hidden = new Set(); trailOff = new Set(d.players.map(p => p.id));  // aucune traînée par défaut
     series = {}; goldSeries = {}; images = {}; teamOf = {};
-    killsBy = {}; deathsAt = {}; assistsBy = {}; levelSeries = {}; invBy = {}; view = { s: 1, ox: 0, oy: 0 };
+    killsBy = {}; deathsAt = {}; assistsBy = {}; levelSeries = {}; csSeries = {}; invBy = {}; smiteBy = {}; view = { s: 1, ox: 0, oy: 0 };
     for (const p of d.players) teamOf[p.id] = p.team;
     for (const f of d.frames) {
       for (const [pid, [x, y]] of Object.entries(f.p)) (series[pid] ||= []).push({ t: f.t, x, y });
       for (const [pid, g] of Object.entries(f.g || {})) (goldSeries[pid] ||= []).push({ t: f.t, v: g });
       for (const [pid, v] of Object.entries(f.lv || {})) (levelSeries[pid] ||= []).push({ t: f.t, v });
+      for (const [pid, v] of Object.entries(f.cs || {})) (csSeries[pid] ||= []).push({ t: f.t, v });
     }
     for (const [pid, snaps] of Object.entries(d.inventories || {})) invBy[pid] = snaps.map(([ts, items]) => ({ t: ts, items }));
     for (const e of d.events) {  // KDA : kills du tueur, morts de la victime, assistances (exécution : pas de tueur)
@@ -788,6 +854,7 @@
     applyRoutes();
     buildStructures();
     loadIcons();
+    for (const s of d.smites || []) smiteBy[s.pid] = s;
     prepareObjectives();
     for (const p of d.players) if (p.icon) { const img = new Image(); img.onload = draw; img.src = p.icon; images[p.id] = img; }
     mapImg = null;
@@ -803,7 +870,7 @@
   }
 
   // ----- chargement -----
-  const msg = (text, cls = '') => { $('mMsg').textContent = text; $('mMsg').className = 'note ' + cls; };
+  const msg = (text, cls = '') => { setMessage($('mMsg'), text); $('mMsg').className = 'note ' + cls; };
 
   $('mForm').addEventListener('submit', async e => {
     e.preventDefault();

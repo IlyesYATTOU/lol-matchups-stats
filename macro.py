@@ -135,6 +135,8 @@ def detect_teleports(tp_players, frames, recalls, deaths):
 # Objet de quête du support : donné gratuitement au début (aucun événement d'achat), puis ses évolutions arrivent sans achat
 # non plus ; seule la destruction de l'étape précédente apparaît dans la timeline (constaté sur une vraie partie).
 SUPPORT_START_ITEM = 3865                       # Atlas
+TRINKETS = (3340, 3363, 3364)                   # ward, balise bleue, deward : un seul emplacement
+START_TRINKET = 3340                            # ward : donnée au départ, avant tout achat de balise
 QUEST_UPGRADES = {3865: 3866, 3866: 3867}       # Atlas -> Boussole runique -> Trésor des mondes
 
 
@@ -160,6 +162,8 @@ def build_inventories(item_events, pids, starting=None):
         items = inv[pid]
         kind = ev["type"]
         if kind == "ITEM_PURCHASED" and ev.get("itemId"):
+            if ev["itemId"] in TRINKETS:  # un seul emplacement : la nouvelle balise remplace l'ancienne
+                items[:] = [i for i in items if i not in TRINKETS]
             items.append(ev["itemId"])
         elif kind in ("ITEM_SOLD", "ITEM_DESTROYED") and ev.get("itemId"):
             had = ev["itemId"] in items
@@ -182,6 +186,21 @@ def build_inventories(item_events, pids, starting=None):
     return snaps
 
 
+# Smite amélioré : le familier de jungle (objet) grandit quand on chasse ; à son évolution finale l'objet est CONSOMMÉ (un
+# ITEM_DESTROYED dans la timeline) et le Smite devient primordial, aux couleurs du familier. La première amélioration
+# (Smite déchaîné, ~15 friandises) ne produit aucun événement : elle n'est pas détectable.
+PET_ITEMS = {1101: "scorchclaw", 1107: "scorchclaw", 1102: "gustwalker", 1106: "gustwalker", 1103: "mosstomper", 1105: "mosstomper"}
+
+
+def detect_primal_smites(item_events):
+    """item_events : [dict(t, pid, type, itemId, ...)] -> [{"pid", "t", "pet"}] : premier familier consommé de chaque joueur."""
+    found = {}
+    for ev in sorted(item_events, key=lambda e: e["t"]):
+        if ev["type"] == "ITEM_DESTROYED" and ev.get("itemId") in PET_ITEMS and ev["pid"] not in found:
+            found[ev["pid"]] = {"pid": ev["pid"], "t": ev["t"], "pet": PET_ITEMS[ev["itemId"]]}
+    return sorted(found.values(), key=lambda x: x["t"])
+
+
 # Icônes de minimap du jeu (CommunityDragon, comme Data Dragon : chargées par le navigateur, rien n'est stocké ici).
 ICON_BASE = "https://raw.communitydragon.org/latest/game/assets/ux/minimap/icons/"
 ICONS = {name: f"{ICON_BASE}{file}.png" for name, file in {
@@ -190,8 +209,16 @@ ICONS = {name: f"{ICON_BASE}{file}.png" for name, file in {
     "CHEMTECH_DRAGON": "dragon_chemtech", "baron": "baron", "herald": "riftherald", "grubs": "grub", "atakhan": "atakhan_r",
 }.items()}
 # Icônes du client (écran de fin de partie) : tourelle, héraut, baron en couleur d'équipe (100 = bleu, 200 = rouge), kills, or.
+_SPELL_ICONS = "https://raw.communitydragon.org/latest/game/data/spells/icons2d/"
 _MH = "https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-match-history/global/default/"
 ICONS.update({"kills": _MH + "kills.png", "coin": _MH + "icon_gold.png"})
+# Logos de rôle du client (SVG), un par position Riot
+_ROLE = "https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/svg/position-"
+ICONS.update({"role_" + pos: _ROLE + name + "-light.svg" for pos, name in
+              {"TOP": "top", "JUNGLE": "jungle", "MIDDLE": "middle", "BOTTOM": "bottom", "UTILITY": "utility"}.items()})
+# Smite primordial selon le familier (1101 = feu, 1102 = vent, 1103 = mousse dans le jeu)
+ICONS.update({"smite_scorchclaw": _SPELL_ICONS + "1101_smite.png", "smite_gustwalker": _SPELL_ICONS + "1102_smite.png",
+              "smite_mosstomper": _SPELL_ICONS + "1103_smite.png"})
 ICONS.update({f"{name}_{team}": f"{_MH}{name}-{team}.png" for name in ("tower", "herald", "baron") for team in (100, 200)})
 
 
@@ -249,15 +276,16 @@ def build_macro(client, match_id, replay=None, assets=None):
 
     frames, events, ults, shop, deaths, death_spots, item_events = [], [], [], [], [], [], []
     for frame in timeline["info"]["frames"]:
-        pos, gold, level = {}, {}, {}
+        pos, gold, level, farm = {}, {}, {}, {}
         for pid, pf in frame.get("participantFrames", {}).items():
             xy = pf.get("position")
             if xy:
                 pos[pid] = [xy["x"], xy["y"]]
                 gold[pid] = pf.get("totalGold", 0)
                 level[pid] = pf.get("level", 1)
+                farm[pid] = pf.get("minionsKilled", 0) + pf.get("jungleMinionsKilled", 0)  # farm : sbires + monstres de la jungle
         if pos:
-            frames.append({"t": frame["timestamp"], "p": pos, "g": gold, "lv": level})
+            frames.append({"t": frame["timestamp"], "p": pos, "g": gold, "lv": level, "cs": farm})
         for ev in frame.get("events", []):
             kind = ev.get("type")
             if kind in ITEM_EVENTS and ev.get("participantId"):
@@ -302,16 +330,21 @@ def build_macro(client, match_id, replay=None, assets=None):
 
     recalls = detect_recalls(shop, deaths)
     bought_atlas = {e["pid"] for e in item_events if e["type"] == "ITEM_PURCHASED" and e["itemId"] == SUPPORT_START_ITEM}
-    starting = {p["id"]: [SUPPORT_START_ITEM] for p in players if p["position"] == "UTILITY" and p["id"] not in bought_atlas}
+    starting = {p["id"]: [START_TRINKET] for p in players}  # tout le monde commence avec la ward : pas de rond vide avant l'achat
+    for p in players:
+        if p["position"] == "UTILITY" and p["id"] not in bought_atlas:
+            starting[p["id"]].append(SUPPORT_START_ITEM)
     inventories = build_inventories(item_events, [p["id"] for p in players], starting)
     used = {i for snaps in inventories.values() for _, items in snaps for i in items}
     item_assets = (assets or {}).get("items", {})
     items = {i: {"name": (item_assets.get(i) or {}).get("name", ""), "icon": (item_assets.get(i) or {}).get("icon")} for i in used}
+    smites = detect_primal_smites(item_events)
+
     teleports = detect_teleports({p["id"]: p["team"] for p in players if p["tp"]}, frames, recalls, death_spots)
 
     return {
         "match_id": match_id, "duration": match["info"]["gameDuration"],
         "patch": ".".join(match["info"]["gameVersion"].split(".")[:2]),
-        "players": players, "frames": frames, "events": events, "ults": ults, "deaths": death_spots, "recalls": recalls, "teleports": teleports, "inventories": inventories, "items": items, "rules": RULES, "icons": ICONS,
+        "players": players, "frames": frames, "events": events, "ults": ults, "deaths": death_spots, "recalls": recalls, "teleports": teleports, "inventories": inventories, "items": items, "smites": smites, "rules": RULES, "icons": ICONS,
         "check": verify(replay, match),
     }

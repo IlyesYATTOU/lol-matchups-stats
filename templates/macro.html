@@ -92,7 +92,9 @@
       bleu clair marque la canalisation de 8 s, avec une précision de quelques secondes. Les téléportations (cercle violet) sont devinées : Riot n'enregistre pas les sorts lancés, on repère
       un joueur qui a Téléportation et qui se retrouve bien trop loin, trop vite, après un rappel ou une mort — seuls les TP
       suivis d'une position connue peu après sont détectés, les autres passent inaperçus. L'inventaire, le KDA et l'or du panneau
-      suivent la timeline (niveau et or à la minute près, objets à la seconde près). Une croix marque l'endroit d'une mort ;
+      suivent la timeline (niveau et or à la minute près, objets à la seconde près). L'emplacement rond de chaque joueur montre sa balise : ward (bordure jaune), deward (violette) ou balise bleue ; la pastille rose compte ses
+      balises de contrôle. Le Smite prend l'icône primordiale (couleur du familier de jungle) quand le familier est consommé, à son évolution finale
+      — la première amélioration (Smite déchaîné) ne laisse aucune trace dans les données. Chaque duel de rôle compare les deux golds (`>`, `<` ou `=`). Une croix marque l'endroit d'une mort ;
       le joueur attend sa réapparition à sa base (grisé, avec le décompte estimé d'après son niveau et l'heure de la partie).</p>
   </div>
   <aside class="side">
@@ -101,7 +103,6 @@
 </section>
 {% endif %}
 
-{% include '_keymodal.html' %}
 {% endblock %}
 
 {% block scripts %}

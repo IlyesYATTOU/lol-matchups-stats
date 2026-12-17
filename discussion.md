@@ -130,3 +130,56 @@ Non fait : buff du Baron actif / durée, Atakhan dans le bandeau. Test : pytest 
 
 ### 2026-12-17 · claude · Rofl2Macro : icône du prochain dragon sur la carte
 Décision : l'icône de la fosse du dragon est celle de l'élément du PROCHAIN dragon tué dans la timeline, pendant le décompte de réapparition comme quand il est présent (avant : générique pendant le décompte). Générique si aucun dragon élémentaire n'est tué plus tard (partie terminée avant, ou âme déjà prise → Ancestral). Limite : c'est une déduction faite avec la timeline complète ; si un dragon apparu n'a jamais été tué, l'icône peut être fausse.
+
+### 2026-12-17 · claude · Rofl2Macro : duels par rôle, balise + score de vision
+Décision : le panneau de droite (640 px) est organisé en duels de rôle : joueur bleu | rôle, golds et `>` `<` `=` | joueur rouge (tri par rôle des deux équipes puis appariement par rang ; une équipe sans rôles renseignés est appariée dans l'ordre). L'or n'est plus dans les cartes joueur (il est au milieu, en k avec le détail exact au survol).
+Décision : chaque joueur a un emplacement de balise (ward 3340, balise bleue 3363, deward 3364 ; la dernière présente dans l'inventaire) séparé des autres objets, avec le score de vision posé dessus.
+Décision : le score de vision en cours de partie est une ESTIMATION (`macro.build_vision`) : la timeline n'a que les événements `WARD_PLACED` / `WARD_KILL` (poids : 1 ward, 2 balise de contrôle, 1 ward détruite, choisis à la main) ; la courbe cumulée est mise à l'échelle pour finir sur `visionScore` du résumé de partie. Exact seulement en fin de partie ; indiqué sous la carte et au survol.
+Test : pytest (43), essai Node, rendu Firefox headless sur une partie simulée (objets et icônes réels via Data Dragon). La clé Riot de développement a expiré pendant le test (401) : pas de vérification sur la partie réelle cette fois.
+
+### 2026-12-17 · claude · Clé expirée : message clair + lien
+Décision : un refus de Riot (401) affiche « Clé API expirée. Régénère-la sur https://developer.riotgames.com/ puis colle-la dans l'interface (ou dans .env). » (403 : « refusée, probablement expirée »). Texte unique dans `riot_client.expired_key_message`, repris par `app.validate_key`, `/api/macro`, la collecte (message d'arrêt) et le CLI.
+Décision : `static/linkify.js` (`setMessage(el, texte)`) rend les URL https cliquables sans `innerHTML`, utilisé par le popup de clé, Rofl2Macro et le panneau de collecte. Au chargement d'une page, si la clé du `.env` est refusée, le popup s'ouvre déjà avec ce message (`is_authed` → `g.key_error` → `data-initial`) ; le texte d'aide du popup renvoie aussi vers developer.riotgames.com.
+Constat : pendant les tests, `RIOT_API_KEY` a disparu du `.env` (modifié à 09:01:53). Les tests ne touchent pas au `.env` (vérifié par mtime avant/après) ; probablement « Changer de clé API » (`/logout`) dans l'app lancée à côté. À ressaisir via le popup.
+Test : pytest (45), vrai refus de Riot avec une clé bidon, rendu Firefox du popup.
+
+### 2026-12-17 · claude · Bouton de clé API toujours visible, popup graphique
+Cause du « bouton qui disparaît » : le lien « Changer de clé API » n'était affiché que si la session était déjà authentifiée (absent sur l'accueil, et quand la clé est expirée), et `GET /logout` SUPPRIMAIT la clé du `.env` au simple clic (ou préchargement).
+Décision : bouton rond « ● Clé valide / expirée / Aucune clé » dans la navbar de toutes les pages (`base.html`), état lu en asynchrone via `GET /api/key/status` (session déjà validée : aucun appel à Riot). Il ouvre le popup (`_keymodal.html`, inclus par `base.html`, logique dans `static/keymodal.js`) : état, lien « Générer une clé », champ avec Voir/Cacher, « Vérifier et enregistrer » (remplace la clé sans rien effacer), « Oublier la clé enregistrée » (confirmation + `POST /logout`). Fermeture par ✕, Échap ou clic à côté, sauf quand la page exige une clé valide (`locked`).
+Décision : `/logout` est désormais POST seulement (GET → 405). Les ids : bouton navbar `navKeyBtn`, bouton de validation `keyBtn`.
+Test : pytest (48, sans toucher au `.env`), rendu Firefox (états expirée / valide, popup).
+
+### 2026-12-17 · claude · Rofl2Macro : score de vision retiré, type de balise, Smite primordial
+Décision : le score de vision estimé est supprimé (`build_vision`, `WARD_WEIGHTS`, courbe, pastille, note) : remplace la décision « score de vision estimé » du même jour.
+Décision : l'emplacement de balise indique seulement le type : ward 3340 (bordure jaune), deward 3364 (violette), balise bleue 3363 (bleue). Les balises de contrôle (2055) sortent de la ligne d'objets et sont comptées dans une pastille rose sur l'emplacement.
+Décision : Smite primordial détecté par `macro.detect_primal_smites` : à l'évolution finale du familier de jungle l'objet est CONSOMMÉ (wiki ; confirmé par la base : le familier est absent de l'inventaire final de 933 junglers sur 940), soit un `ITEM_DESTROYED` d'un des ids 1101-1103 / 1105-1107 (un `ITEM_SOLD` ne compte pas). L'icône du sort Châtiment (id 11) devient celle du Smite primordial du familier (feu 1101, vent 1102, mousse 1103, icônes CommunityDragon `icons2d/110x_smite.png`) à partir de cet instant.
+Limite : le Smite « déchaîné » (1re amélioration, ~15 friandises) ne produit aucun événement (l'objet ne change pas) : non détectable. Riot garde l'id 11 du sort pendant toute la partie, il n'y a donc rien à lire côté sort. Seuils de friandises variables selon les patchs, non utilisés.
+Test : pytest (48), rendu Firefox sur une partie simulée. Non vérifié sur une vraie timeline de jungler (clé Riot expirée) : à confirmer que l'`ITEM_DESTROYED` du familier apparaît bien.
+
+### 2026-12-17 · claude · Rofl2Macro : joueur mort grisé, farm
+Décision : farm = `minionsKilled + jungleMinionsKilled` de chaque frame de la timeline (`frames[].cs`, une valeur par minute, interpolée côté client) ; affiché « N cs » sous le KDA du panneau. Ce n'est pas le CS exact à la seconde.
+Décision : joueur mort (`deaths`, avec `respawn` estimé) → carte du panneau en `.dead` : icône du champion en gris, nom assombri, décompte de réapparition (secondes) par-dessus l'icône. Même source que l'affichage sur la carte.
+Test : pytest (49), rendu Firefox sur une partie simulée (morts et farm injectés).
+
+### 2026-12-17 · claude · Rofl2Macro : objectif présent sans texte, logos de rôle
+Décision : un objectif présent (dragon, baron) n'affiche plus que son icône sur la carte, sans « présent ». Le Héraut garde seulement le compte à rebours avant sa disparition.
+Décision : au centre de chaque duel, le nom du rôle (TOP, ADC…) est remplacé par le logo officiel du rôle du client (`icons.role_<POSITION>`, SVG CommunityDragon `position-*-light.svg`, ajoutés à `macro.ICONS`) ; le nom reste en infobulle et sert de repli si l'icône manque.
+Test : pytest (49), rendu Firefox. L'affichage « icône seule » d'un objectif présent n'a pas été capturé à l'écran, seulement lu dans le code.
+
+### 2026-12-17 · claude · Rofl2Macro : balise de départ
+Problème : avant l'achat de la balise (pas à 0:00), l'emplacement restait vide (rond pointillé).
+Décision : chaque joueur commence avec la ward (3340) dans `build_inventories` ; acheter une autre balise (3364, 3363) REMPLACE l'ancienne (un seul emplacement), même si Riot n'émet pas de vente. Hypothèse : tout le monde démarre avec la ward, non vérifiée sur une vraie timeline (clé expirée). Tests mis à jour (inventaires de départ) + `test_balise_de_depart_et_remplacement`.
+
+### 2026-12-17 · claude · Rofl2Macro : recharge estimée de la balise (ward / deward)
+Constat : les événements `WARD_PLACED` / `WARD_KILL` de la timeline n'ont AUCUNE position (vérifié sur EUW1_8075681016) : pas de wards sur la carte. Ils donnent seulement l'heure, le joueur et `wardType` (YELLOW_TRINKET = ward de balise, BLUE_TRINKET = balise bleue, CONTROL_WARD, SIGHT_WARD = objet de quête du support, UNDEFINED = ignoré). Mon message précédent le disait à tort ; corrigé auprès de l'utilisateur.
+Décision : `macro.build_trinket_states` (envoyé dans `trinkets`) simule par joueur les charges de la balise : ward 3340 (2 charges, recharge 210 s → 90 s), deward 3364 (2 charges, 160 → 100 s), balise bleue 3363 (1 charge, 198 → 99 s), valeurs Data Dragon 16.24, interpolées linéairement sur le niveau MOYEN des 10 champions. Usage : `WARD_PLACED` YELLOW/BLUE_TRINKET posé par le joueur ; deward = `WARD_KILL` dont le joueur tient le deward (il a peut-être simplement attaqué la ward : estimation). Changer de balise conserve les charges (plafonnées).
+Affichage (panneau de droite) : icône de balise assombrie avec le décompte en secondes quand il n'y a plus de charge, pastilles jaunes (pleines/vides) au-dessus pour les charges, infobulle « n/2 charges · prochaine dans X s ».
+Limites : hâte d'aptitude ignorée (non fournie par la timeline) ; les balises de contrôle ne comptent pas ; la charge de l'objet de quête du support n'est pas suivie.
+Test : pytest (52), simulation vérifiée sur une vraie partie (rendu Firefox à 11:12 : décomptes 88 s et 14 s).
+
+### 2026-12-17 · claude · Rofl2Macro : balise comme dans le jeu (1 charge au départ, balayage)
+Correction : les joueurs commencent avec UNE seule ward ; la 2e charge arrive à la 1re recharge (≈ 3:30 niv. 1). `build_trinket_states` démarre à 1 charge avec la recharge déjà lancée (une balise à 1 charge max n'a pas de minuteur).
+Affichage : le compteur de charges est un badge numérique (1 ou 2) sur l'emplacement, comme le jeu, à la place des pastilles ; sans charge, balayage horaire sombre (conic-gradient) + secondes restantes, calculé avec le temps écoulé depuis le début de la recharge. Vérifié sur EUW1_8075681016 à 2:10 : wards à 1 charge ou en recharge (80 s), jamais 2 au départ. Tests mis à jour (52).
+
+### 2026-12-17 · claude · Rofl2Macro : recharge de balise ANNULÉE
+Décision de l'utilisateur : retour au premier rendu, l'emplacement montre seulement la balise tenue (ward / deward / balise bleue, pastille rose = balises de contrôle), sans charges, sans animation ni décompte. Retirés : `build_trinket_states`, `trinkets` dans les données, `updateTrinketCooldown`, styles `.cd`/badge. Conservé : la ward est donnée dès 0:00 (pas de rond vide avant l'achat). Les wards restent sans position (timeline) donc absentes de la carte. Tests : 50.
