@@ -235,3 +235,161 @@ def test_recalls_dans_les_donnees_de_la_visionneuse():
             return tl
     data = macro.build_macro(Shopping(), "EUW1_1", None, None)
     assert data["recalls"] == [{"pid": 4, "start": 114_000, "arrive": 122_000, "leave": 129_000}]
+
+
+# ---------- morts ----------
+
+def test_temps_de_mort():
+    assert macro.death_timer(1, 0) == 10 and macro.death_timer(10, 10 * 60_000) == 32.5
+    assert macro.death_timer(18, 10 * 60_000) == 52.5                     # pas de majoration avant 15:00
+    assert abs(macro.death_timer(10, 20 * 60_000) - 32.5 * 1.0425) < 1e-9  # 10 demi-minutes à +0,425 %
+    assert abs(macro.death_timer(18, 40 * 60_000) - 52.5 * (1 + 0.1275 + 0.003 * 20)) < 1e-9
+    assert macro.death_timer(18, 90 * 60_000) == 78.75                    # plafond +50 %
+    assert macro.death_timer(99, 0) == 52.5 and macro.death_timer(0, 0) == 10  # niveau borné à 1..18
+
+
+def test_morts_dans_les_donnees_de_la_visionneuse():
+    data = macro.build_macro(FakeRiot(), "EUW1_1", None, None)
+    death = next(d for d in data["deaths"] if d["pid"] == 9)               # tué dans le faux timeline à 130 s
+    assert (death["t"], death["x"], death["y"]) == (130_000, 7000, 7000)
+    assert death["respawn"] == 130_000 + int(macro.death_timer(1, 130_000) * 1000)  # niveau par défaut 1
+    assert "lv" in data["frames"][0]
+
+
+# ---------- inventaires, sorts, assistances ----------
+
+def test_inventaire_reconstitue_depuis_les_evenements():
+    ev = [
+        {"t": 5_000, "pid": 1, "type": "ITEM_PURCHASED", "itemId": 1001},
+        {"t": 6_000, "pid": 1, "type": "ITEM_PURCHASED", "itemId": 1036},
+        {"t": 100_000, "pid": 1, "type": "ITEM_PURCHASED", "itemId": 3006},
+        {"t": 100_000, "pid": 1, "type": "ITEM_DESTROYED", "itemId": 1001},     # composant consommé, même instant
+        {"t": 120_000, "pid": 1, "type": "ITEM_PURCHASED", "itemId": 2003},
+        {"t": 121_000, "pid": 1, "type": "ITEM_UNDO", "beforeId": 2003, "afterId": 0},   # achat annulé
+        {"t": 150_000, "pid": 1, "type": "ITEM_SOLD", "itemId": 1036},
+        {"t": 151_000, "pid": 1, "type": "ITEM_UNDO", "beforeId": 0, "afterId": 1036},   # vente annulée
+        {"t": 9_000, "pid": 99, "type": "ITEM_PURCHASED", "itemId": 1},                  # joueur inconnu : ignoré
+    ]
+    inv = macro.build_inventories(ev, [1, 2])
+    assert inv[1][0] == [0, []] and inv[2] == [[0, []]]
+    state = {t: items for t, items in inv[1]}
+    assert state[6_000] == [1001, 1036] and state[100_000] == [1036, 3006]       # un seul instantané par instant
+    assert state[121_000] == [1036, 3006] and state[150_000] == [3006] and state[151_000] == [3006, 1036]
+
+
+def test_sorts_assistances_inventaires_dans_les_donnees_de_la_visionneuse():
+    class Rich(FakeRiot):
+        def match(self, match_id):
+            m = super().match(match_id)
+            for i, p in enumerate(m["info"]["participants"]):
+                p["summoner1Id"], p["summoner2Id"] = (12, 4) if i == 0 else (14, 4)
+            return m
+
+        def timeline(self, match_id):
+            tl = super().timeline(match_id)
+            tl["info"]["frames"][2]["events"][0]["assistingParticipantIds"] = [2, 3]
+            tl["info"]["frames"][2]["events"].append({"type": "ITEM_PURCHASED", "timestamp": 125_000, "participantId": 2, "itemId": 3006})
+            return tl
+    assets = {"spells": {12: {"name": "Téléportation", "icon": "tp.png"}, 4: {"name": "Saut éclair", "icon": "f.png"}},
+              "items": {3006: {"name": "Bottes", "icon": "b.png"}}}
+    data = macro.build_macro(Rich(), "EUW1_1", None, assets)
+    p1 = data["players"][0]
+    assert p1["tp"] and p1["spells"][0] == {"id": 12, "name": "Téléportation", "icon": "tp.png"}
+    assert not data["players"][1]["tp"]
+    assert data["events"][0]["assists"] == [2, 3]
+    assert data["inventories"][2][-1] == [125_000, [3006]] and data["items"][3006]["icon"] == "b.png"
+
+
+# ---------- téléportations devinées ----------
+
+def _frames(points):
+    """points : {minute: {pid: (x, y)}} -> frames au format de build_macro."""
+    return [{"t": m * 60_000, "p": {str(pid): list(xy) for pid, xy in ps.items()}} for m, ps in sorted(points.items())]
+
+
+def test_tp_apres_un_rappel_quand_la_marche_est_impossible():
+    # rappel de 4 : départ de la base à 300 s ; la frame suivante (à 305 s) le place en top lane, à ~10 000 unités
+    frames = _frames({4: {4: (1000, 5000)}, 5: {4: (981, 10441)}, 6: {4: (981, 10441)}})
+    frames.insert(2, {"t": 305_000, "p": {"4": [981, 10441]}})
+    recalls = [{"pid": 4, "start": 280_000, "arrive": 288_000, "leave": 300_000}]
+    tps = macro.detect_teleports({4: 100}, frames, recalls, [])
+    assert tps == [{"pid": 4, "start": 300_000, "land": 304_000, "to": [981, 10441]}]
+
+
+def test_pas_de_tp_si_la_marche_suffit_ou_sans_le_sort():
+    recalls = [{"pid": 4, "start": 280_000, "arrive": 288_000, "leave": 300_000}]
+    near = [{"t": 330_000, "p": {"4": [3500, 3500]}}]                 # ~4 000 unités en 30 s : à pied
+    assert macro.detect_teleports({4: 100}, near, recalls, []) == []
+    far = [{"t": 305_000, "p": {"4": [981, 10441]}}]
+    assert macro.detect_teleports({}, far, recalls, []) == []            # pas de Téléportation : on ne devine rien
+    assert macro.detect_teleports({4: 100}, [{"t": 360_000, "p": {"4": [981, 10441]}}], recalls, []) == []  # 60 s : à pied possible
+    minute = _frames({1: {4: (1000, 1000)}, 2: {4: (14000, 14000)}})    # deux frames d'une minute : jamais détectable
+    assert macro.detect_teleports({4: 100}, minute, [], []) == []
+
+
+def test_tp_apres_une_reapparition_et_frames_fictives_ignorees():
+    deaths = [{"pid": 2, "t": 200_000, "x": 5000, "y": 5000, "respawn": 230_000}]
+    frames = [{"t": 210_000, "p": {"2": [14000, 14000]}},               # pendant la mort : position fictive, ignorée
+              {"t": 236_000, "p": {"2": [981, 10441]}}]                 # 6 s après la réapparition, ~10 000 unités plus loin
+    tps = macro.detect_teleports({2: 200}, frames, [], deaths)
+    assert len(tps) == 1 and tps[0]["start"] == 230_000 and tps[0]["to"] == [981, 10441]
+
+
+# ---------- icônes d'objectifs, murs et buissons ----------
+
+def test_icones_des_objectifs_dans_les_donnees():
+    data = macro.build_macro(FakeRiot(), "EUW1_1", None, None)
+    icons = data["icons"]
+    for key in ("dragon", "elder", "FIRE_DRAGON", "WATER_DRAGON", "EARTH_DRAGON", "AIR_DRAGON", "HEXTECH_DRAGON",
+                "CHEMTECH_DRAGON", "baron", "herald", "grubs", "atakhan", "kills", "coin",
+                "tower_100", "tower_200", "herald_100", "herald_200", "baron_100", "baron_200"):
+        assert icons[key].startswith("https://") and icons[key].endswith(".png")
+    assert icons["FIRE_DRAGON"].endswith("dragon_infernal.png") and icons["baron"].endswith("/baron.png")
+
+
+def _nav():
+    path = os.path.join(os.path.dirname(__file__), "..", "static", "sr_nav.json")
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _cell(nav, x, y):
+    i, j = int((x - nav["x0"]) // nav["cell"]), int((y - nav["y0"]) // nav["cell"])
+    return nav["rows"][j][i]
+
+
+def test_grille_de_navigation_murs():
+    nav = _nav()
+    assert len(nav["rows"]) == nav["ny"] and all(len(r) == nav["nx"] for r in nav["rows"])
+    text = "".join(nav["rows"])
+    assert set(text) <= set("01")
+    assert 0.3 < text.count("1") / len(text) < 0.5               # les massifs de jungle et l'extérieur de la carte
+    for x, y in [(560, 560), (14260, 14260), (7400, 7400), (1500, 8000), (8000, 1000)]:   # fontaines, mid, lanes : praticables
+        assert _cell(nav, x, y) == "0", (x, y)
+
+
+def test_objet_de_quete_du_support():
+    ev = [
+        {"t": 4_000, "pid": 10, "type": "ITEM_PURCHASED", "itemId": 2003},
+        {"t": 438_000, "pid": 10, "type": "ITEM_DESTROYED", "itemId": 3865},           # quête finie : Boussole runique donnée
+        {"t": 785_000, "pid": 10, "type": "ITEM_DESTROYED", "itemId": 3866},           # étape suivante : Trésor des mondes
+        {"t": 900_000, "pid": 10, "type": "ITEM_DESTROYED", "itemId": 3867},
+        {"t": 900_000, "pid": 10, "type": "ITEM_PURCHASED", "itemId": 3870},           # remplacé par un achat : pas d'étape suivante
+        {"t": 500_000, "pid": 1, "type": "ITEM_DESTROYED", "itemId": 3865},            # joueur sans Atlas de départ : rien inventé
+    ]
+    inv = macro.build_inventories(ev, [1, 10], {10: [3865]})
+    state = dict((t, items) for t, items in inv[10])
+    assert state[0] == [3865] and state[4_000] == [3865, 2003]
+    assert state[438_000] == [2003, 3866] and state[785_000] == [2003, 3867] and state[900_000] == [2003, 3870]
+    assert inv[1] == [[0, []], [500_000, []]] or inv[1] == [[0, []]]
+
+
+def test_atlas_de_depart_dans_les_donnees_de_la_visionneuse():
+    class Sup(FakeRiot):
+        def match(self, match_id):
+            m = super().match(match_id)
+            m["info"]["participants"][4]["teamPosition"] = "UTILITY"
+            return m
+    data = macro.build_macro(Sup(), "EUW1_1", None, None)
+    assert data["inventories"][5] == [[0, [3865]]] and data["inventories"][1] == [[0, []]]
+    assert 3865 in data["items"]                                 # son icône est demandée au navigateur

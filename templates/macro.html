@@ -22,17 +22,56 @@
 </form>
 <p class="note" id="mMsg" role="status"></p>
 <p class="note">Seuls le début et la fin du fichier sont lus, et uniquement pour reconnaître la partie. Les positions viennent de la timeline
-  de Riot : une position par minute, les trajets entre deux minutes sont interpolés (ce ne sont pas des trajectoires exactes).
+  de Riot : une position par minute ; entre deux minutes, le trajet est reconstitué par le plus court chemin qui contourne les murs (ce n'est pas la trajectoire exacte).
+  Les murs viennent de la grille de navigation du jeu, patch 8.2 (la seule publiée) : des murs modifiés depuis peuvent différer.
   Une partie personnalisée ou trop ancienne n'est pas disponible chez Riot.</p>
 
 <section class="viewer" id="viewer" hidden>
   <div class="viewer-main">
     <div class="hud" id="hud" aria-live="off">
-      <div class="hud-team blue"><b id="hBlueKills">0</b><span class="lbl">kills</span><span id="hBlueGold" class="gold">0</span><small id="hBlueExtra"></small></div>
-      <div class="hud-center"><span id="hClock" class="big-clock">00:00</span><span id="hDiff" class="diff">écart d'or : 0</span></div>
-      <div class="hud-team red"><b id="hRedKills">0</b><span class="lbl">kills</span><span id="hRedGold" class="gold">0</span><small id="hRedExtra"></small></div>
+      <div class="hud-side blue" id="hBlueSide">
+        <div class="hud-kills" title="Kills de l'équipe"><img data-ic="kills" alt=""><b id="hBlueKills">0</b></div>
+        <div class="hud-objs">
+          <span class="obj" title="Tourelles détruites"><img data-ic="tower_100" alt="Tourelles"><b id="hBlueTowers">0</b></span>
+          <span class="obj" title="Larves du Néant tuées"><img data-ic="grubs" alt="Larves"><b id="hBlueGrubs">0</b></span>
+          <span class="obj" title="Hérauts tués"><img data-ic="herald_100" alt="Hérauts"><b id="hBlueHeralds">0</b></span>
+          <span class="obj" title="Barons tués"><img data-ic="baron_100" alt="Barons"><b id="hBlueBarons">0</b></span>
+          <span class="obj drakes" id="hBlueDrakes" title="Dragons (bordure dorée : âme)"></span>
+        </div>
+      </div>
+      <div class="hud-center">
+        <span id="hClock" class="big-clock">00:00</span>
+        <div class="hud-gold" title="Or total de l'équipe">
+          <span class="g blue" id="hBlueGoldBox"><i class="coin"></i><b id="hBlueGold">0</b></span>
+          <span id="hSign" class="sign">=</span>
+          <span class="g red" id="hRedGoldBox"><b id="hRedGold">0</b><i class="coin"></i></span>
+        </div>
+        <span id="hDiff" class="diff">égalité</span>
+      </div>
+      <div class="hud-side red" id="hRedSide">
+        <div class="hud-kills" title="Kills de l'équipe"><img data-ic="kills" alt=""><b id="hRedKills">0</b></div>
+        <div class="hud-objs">
+          <span class="obj" title="Tourelles détruites"><img data-ic="tower_200" alt="Tourelles"><b id="hRedTowers">0</b></span>
+          <span class="obj" title="Larves du Néant tuées"><img data-ic="grubs" alt="Larves"><b id="hRedGrubs">0</b></span>
+          <span class="obj" title="Hérauts tués"><img data-ic="herald_200" alt="Hérauts"><b id="hRedHeralds">0</b></span>
+          <span class="obj" title="Barons tués"><img data-ic="baron_200" alt="Barons"><b id="hRedBarons">0</b></span>
+          <span class="obj drakes" id="hRedDrakes" title="Dragons (bordure dorée : âme)"></span>
+        </div>
+      </div>
     </div>
-    <div class="map-wrap"><canvas id="mapCanvas" width="960" height="960" aria-label="Carte des déplacements"></canvas></div>
+    <div class="map-wrap"><canvas id="mapCanvas" width="960" height="960" data-nav="{{ url_for('static', filename='sr_nav.json') }}" aria-label="Carte des déplacements"></canvas></div>
+    <div class="zoombar" role="group" aria-label="Zoom sur la carte">
+      <span class="lbl">Zoom</span>
+      <button type="button" id="mZoomOut" aria-label="Dézoomer">−</button>
+      <button type="button" id="mZoomIn" aria-label="Zoomer">+</button>
+      <button type="button" data-focus="all">Carte entière</button>
+      <button type="button" data-focus="top">Top</button>
+      <button type="button" data-focus="mid">Mid</button>
+      <button type="button" data-focus="bot">Bot</button>
+      <button type="button" data-focus="dragon">Dragon</button>
+      <button type="button" data-focus="baron">Baron</button>
+      <small>Molette : zoom · glisser : déplacer · double-clic : tout afficher</small>
+    </div>
     <div class="controls">
       <button type="button" id="mPlay" aria-label="Lecture">Lecture</button>
       <input type="range" id="mTime" min="0" max="0" step="1000" value="0" aria-label="Temps de la partie">
@@ -43,16 +82,20 @@
           <option value="10">× 10</option><option value="15">× 15</option><option value="30">× 30</option><option value="60">× 60</option>
         </select>
       </label>
-      <label class="inline"><input type="checkbox" id="mTrails" checked> Traînées</label>
-      <label class="inline"><input type="checkbox" id="mEvents" checked> Événements</label>
+      <label class="inline" title="Les traînées se règlent aussi joueur par joueur (bouton 〰 du panneau)"><input type="checkbox" id="mTrails"> Toutes les traînées</label>
+      <label class="inline"><input type="checkbox" id="mEvents" checked> Objectifs</label>
+      <label class="inline"><input type="checkbox" id="mStructs" checked> Structures</label>
     </div>
-    <p class="note">Non disponibles : les timers des camps de jungle et le moment où chaque ultime est lancé. L'API de Riot ne
-      fournit ni les camps tués ni les lancers de sorts, et le contenu du replay n'est pas exploitable. Le rang d'ultime (●) indique
-      seulement combien de niveaux de l'ultime sont appris. Les rappels (B) sont estimés à partir des achats d'objets : l'anneau
-      bleu clair marque la canalisation de 8 s, avec une précision de quelques secondes.</p>
+    <p class="note" id="rulesNote"></p>
+    <p class="note">Non disponibles : la position des wards (l'API Riot ne la fournit pas, donc ni leur champ de vision ni qui est « vu »), les sbires (aucune position), les timers des camps de jungle et le moment où chaque ultime est lancé. L'API de Riot ne
+      fournit ni les camps tués ni les lancers de sorts, et le contenu du replay n'est pas exploitable. Les rappels (B) sont estimés à partir des achats d'objets : l'anneau
+      bleu clair marque la canalisation de 8 s, avec une précision de quelques secondes. Les téléportations (cercle violet) sont devinées : Riot n'enregistre pas les sorts lancés, on repère
+      un joueur qui a Téléportation et qui se retrouve bien trop loin, trop vite, après un rappel ou une mort — seuls les TP
+      suivis d'une position connue peu après sont détectés, les autres passent inaperçus. L'inventaire, le KDA et l'or du panneau
+      suivent la timeline (niveau et or à la minute près, objets à la seconde près). Une croix marque l'endroit d'une mort ;
+      le joueur attend sa réapparition à sa base (grisé, avec le décompte estimé d'après son niveau et l'heure de la partie).</p>
   </div>
   <aside class="side">
-    <section class="objectives" id="objectives"></section>
     <div class="roster" id="roster"></div>
   </aside>
 </section>

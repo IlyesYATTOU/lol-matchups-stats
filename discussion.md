@@ -88,3 +88,45 @@ Décision : la timeline Riot n'a pas d'événement de rappel. `macro.detect_reca
 Décision : côté navigateur, le joueur reste immobile pendant la canalisation (anneau pulsant + arc de progression), saute à la fontaine à l'arrivée (éclat), sans interpolation ni trait vers la base (traînées échantillonnées, crayon levé aux téléportations), puis repart.
 Non fait : morts/réapparitions (trait droit jusqu'à la base inchangé) ; un rappel interrompu ou sans achat n'est pas détecté.
 Piège de test Node : le contexte canvas factice voit 2 arcs par icône (clip + contour).
+
+### 2026-12-16 · claude · Rofl2Macro : structures et morts
+Décision : repère de carte corrigé : limites x −120..14870, y −120..14980 (et non 0..14820). Alignement vérifié visuellement sur la minimap Data Dragon.
+Décision : tourelles, inhibiteurs, nexus affichés (case « Structures »). Positions bleues en dur, rouges par symétrie (x' = 14850 − x, y' = 14900 − y, ±50 unités), recalées sur la position exacte de chaque BUILDING_KILL ; inhibiteur réapparaît 5 min après sa destruction.
+Décision : morts = croix à l'endroit de la mort (position de l'événement) + icône grisée à la base avec décompte jusqu'à la réapparition. Respawn ESTIMÉ côté serveur (`macro.death_timer` : temps de base par niveau × (1 + majoration après 15 min, plafond +50 %), niveau lu dans les frames). Les croix de kill de la case « Événements » sont supprimées (doublon).
+Non faisable : sbires — l'API ne fournit aucune position de sbire (seulement des compteurs de CS) ; simuler les vagues serait inventer des données.
+
+### 2026-12-16 · claude · Rofl2Macro : timers sur la carte ; wards et téléportations non faisables
+Décision : les timers d'objectifs sont dessinés sur la carte, en pastilles empilées sur les fosses (Dragon/Ancestral : (9866, 4414) ; Héraut/Larves/Baron : (5007, 10471)). Panneau latéral supprimé ; la case « Objectifs » contrôle pastilles et marqueurs. Seules les lignes encore pertinentes sont affichées (objectif tué ou disparu : masqué).
+Non faisable (données Riot) : (1) wards — `WARD_PLACED` / `WARD_KILL` n'ont ni position ni type fiable (`wardType` souvent UNDEFINED), donc ni emplacement, ni champ de vision, ni « seen » ; (2) téléportations — aucun événement de sort d'invocateur ; la position à la minute ne permet pas de déduire un TP de façon fiable. Les rappels (B) restent animés (déduits des achats).
+Idées possibles : badge « TP » dans la liste des joueurs (le sort choisi est connu via la partie), compteurs de wards posées/détruites par équipe (exacts, sans position).
+
+### 2026-12-17 · claude · Rofl2Macro : panneau joueurs, TP devinés, zoom, traînées individuelles
+Décision : le panneau de droite (380 px) affiche par joueur : icône (+ niveau), KDA, or total, objets, sorts d'invocateur, rang d'ultime, bouton de traînée. Tout est calculé côté navigateur à l'instant courant. Inventaire reconstitué côté serveur (`macro.build_inventories` : `ITEM_PURCHASED/SOLD/DESTROYED/UNDO`, un instantané par changement ; un achat annulé qui avait consommé des composants ne les rend pas). KDA : `kill` porte maintenant `assists`. Or = `totalGold` interpolé (pas l'or dépensable).
+Décision : TP **devinés** (`macro.detect_teleports`, révise la note « TP non faisables » du 2026-12-16) : joueur ayant le sort 12 dont la position connue suivante (sortie de base après rappel/mort, position de mort) est plus loin que `WALK_SPEED` × durée + marge. Les frames étant à la minute, seuls les TP suivis d'une position proche dans le temps sont repérés ; départ = sortie de base, sinon milieu de l'intervalle (estimation). Rendu : anneau violet pendant la canalisation (4 s), puis disque/cercle violet à l'arrivée + trait pointillé.
+Décision : zoom = transformation dans `px/py` (molette autour du curseur, glisser, double-clic, cadrages Top/Mid/Bot/Dragon/Baron) ; les icônes gardent la même taille à l'écran. Traînées : case globale = interrupteur général, bouton `〰` par joueur.
+Test : pytest (inventaire, sorts, assistances, TP) + essai Node avec faux DOM sur une partie simulée ; rendu non vérifié visuellement dans un vrai navigateur.
+
+### 2026-12-17 · claude · Rofl2Macro : murs, buissons, icônes d'objectifs
+Décision : les trajets entre deux positions connues contournent les murs (A* sur la grille du jeu, 50 unités, puis lissage ; vitesse constante le long du chemin). Les sauts (rappel, mort, TP) ne sont pas routés. La traînée suit désormais les points du trajet (plus d'échantillonnage à 4 s qui coupait les coins). Mesure sur trajets aléatoires : 271/300 segments traversaient un mur en ligne droite, 0/850 après routage (~0,3 s de calcul au chargement).
+Décision : murs et buissons viennent du navgrid `levels/map11/aipath.aimesh_ngrid` de CommunityDragon, converti par `tools/build_navgrid.py` en `static/sr_nav.json` (88 Ko, versionné). Seul le patch 8.2 est publié chez CommunityDragon : les buissons/murs modifiés depuis (jungle 2020, buissons 2024) peuvent différer. Concordance avec la minimap actuelle : ~84 % des cellules. Les cellules de tourelles sont des murs même détruites (petit effet). Les buissons sont une case par cellule, pas des polygones. Case « Buissons » dans les contrôles.
+Décision : icônes du jeu (minimap CommunityDragon, `macro.ICONS`, chargées par le navigateur) sur les timers des fosses et les marqueurs de kill d'objectif. Le dragon « présent » prend l'élément de la prochaine mise à mort de la timeline (inconnu hors timeline : icône générique tant qu'il n'est pas apparu ou s'il n'est jamais tué). Repli sur le texte si l'image ne charge pas.
+Écarté : le dépôt `ryancole/mind-control` contient des buissons 2024 déjà extraits, mais sans licence ; non copié.
+Test : pytest + essai Node (faux DOM) + rendu réel dans Firefox headless (données synthétiques). Pas testé sur un vrai replay.
+
+### 2026-12-17 · claude · Rofl2Macro : buissons retirés, Atlas du support, traînées off par défaut
+Décision : buissons retirés (affichage, case à cocher, données). `static/sr_nav.json` ne garde que les murs (`'0'` / `'1'`), le routage est inchangé ; `tools/build_navgrid.py` régénère le fichier en conséquence.
+Décision : l'objet de quête du support n'a aucun événement d'achat (constaté sur EUW1_8066345819) : Atlas (3865) donné au départ aux supports (`teamPosition == UTILITY`), puis chaque étape (3865 → 3866 → 3867) est donnée sans achat ; seule la destruction de l'étape précédente figure dans la timeline. `macro.build_inventories(..., starting)` + `QUEST_UPGRADES` ; pas d'étape suivante si un achat a lieu au même instant (objet remplacé). Les objets 1203 / 1208 (suivi interne, jamais achetés) restent masqués.
+Décision : aucune traînée par défaut ; bouton `〰` par joueur, la case « Toutes les traînées » active / désactive tout le monde et reflète l'état (cochée seulement si tous l'ont).
+Test : pytest (41), essai Node, et inventaire du support relu sur la vraie partie (Atlas dès 0:00, Boussole runique après la quête).
+
+### 2026-12-17 · claude · Rofl2Macro : rangs d'ultime retirés + correctif
+Décision : les ronds `●○` (rang d'ultime appris) sont retirés du panneau (JS, CSS, note). Le serveur envoie toujours `ults` (inutilisé côté navigateur).
+Correctif : un commentaire ajouté en fin de ligne dans `show()` désactivait la réinitialisation de `series`, `goldSeries`, `images`, `teamOf` : charger une seconde partie sans recharger la page aurait mélangé les positions. Corrigé. Piège : ne pas mettre de `//` en fin d'une ligne qui contient plusieurs instructions.
+
+### 2026-12-17 · claude · Rofl2Macro : bandeau d'équipes au-dessus de la carte
+Décision : le HUD devient un bandeau façon retransmission : de chaque côté kills (grand), tourelles détruites, larves, Hérauts, Barons (icônes d'équipe bleue/rouge) et dragons pris (une icône par élément, bordure dorée dès l'âme) ; au centre le temps de jeu et les deux golds en gros, séparés par `>` / `<` / `=` pointant vers l'équipe en avance, dont la case est mise en évidence, avec l'écart dessous.
+Décision : icônes officielles via CommunityDragon (`macro.ICONS`, envoyées dans `data.icons`, utilisées par le DOM du bandeau et par le canvas) : client du jeu `rcp-fe-lol-match-history` pour tourelle/héraut/baron par équipe, kills et pièce d'or (sprite `icon_gold.png`, image du haut) ; minimap du jeu pour les dragons par élément et les larves. Un objectif pas encore pris est grisé. Les ids `hBlueExtra`/`hRedExtra` et le texte « n tours · n dragons » n'existent plus.
+Non fait : buff du Baron actif / durée, Atakhan dans le bandeau. Test : pytest (clés d'icônes), essai Node et rendu Firefox headless sur une partie simulée ; pas de vrai replay.
+
+### 2026-12-17 · claude · Rofl2Macro : icône du prochain dragon sur la carte
+Décision : l'icône de la fosse du dragon est celle de l'élément du PROCHAIN dragon tué dans la timeline, pendant le décompte de réapparition comme quand il est présent (avant : générique pendant le décompte). Générique si aucun dragon élémentaire n'est tué plus tard (partie terminée avant, ou âme déjà prise → Ancestral). Limite : c'est une déduction faite avec la timeline complète ; si un dragon apparu n'a jamais été tué, l'icône peut être fausse.
