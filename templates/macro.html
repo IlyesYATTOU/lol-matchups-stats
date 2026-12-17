@@ -59,7 +59,7 @@
         </div>
       </div>
     </div>
-    <div class="map-wrap"><canvas id="mapCanvas" width="960" height="960" data-nav="{{ url_for('static', filename='sr_nav.json') }}" aria-label="Carte des déplacements"></canvas></div>
+    <div class="map-wrap"><div id="killFeed" class="kill-feed" aria-hidden="true"></div><canvas id="mapCanvas" width="960" height="960" data-nav="{{ url_for('static', filename='sr_nav.json') }}" aria-label="Carte des déplacements"></canvas></div>
     <div class="zoombar" role="group" aria-label="Zoom sur la carte">
       <span class="lbl">Zoom</span>
       <button type="button" id="mZoomOut" aria-label="Dézoomer">−</button>
@@ -83,6 +83,7 @@
         </select>
       </label>
       <label class="inline" title="Les traînées se règlent aussi joueur par joueur (bouton 〰 du panneau)"><input type="checkbox" id="mTrails"> Toutes les traînées</label>
+      <label class="inline" title="Notifications : kills (tueur, assistants, victime), tourelles, inhibiteurs, dragons, baron, héraut, larves"><input type="checkbox" id="mFeed" checked> Notifications</label>
       <label class="inline"><input type="checkbox" id="mEvents" checked> Objectifs</label>
       <label class="inline"><input type="checkbox" id="mStructs" checked> Structures</label>
     </div>

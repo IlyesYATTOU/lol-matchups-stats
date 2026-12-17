@@ -234,7 +234,7 @@ def test_recalls_dans_les_donnees_de_la_visionneuse():
             ]
             return tl
     data = macro.build_macro(Shopping(), "EUW1_1", None, None)
-    assert data["recalls"] == [{"pid": 4, "start": 114_000, "arrive": 122_000, "leave": 129_000}]
+    assert data["recalls"] == [{"pid": 4, "start": 114_000, "arrive": 122_000, "leave": 129_000, "last_buy": 125_000}]
 
 
 # ---------- morts ----------
@@ -540,3 +540,39 @@ def test_balise_de_depart_et_remplacement():
     snaps = macro.build_inventories(ev, [1, 2], {1: [3340], 2: [3340]})
     assert snaps[1][0] == [0, [3340]] and snaps[1][-1] == [60_000, [3364]]        # la ward est remplacée, pas ajoutée
     assert snaps[2] == [[0, [3340]]]                                              # sans achat : ward dès 0:00
+
+
+# ---------- rang solo/duo ----------
+
+def test_rang_solo_duo_une_requete_par_joueur_et_tolerance_aux_pannes():
+    class Ranked(FakeRiot):
+        def match(self, match_id):
+            m = super().match(match_id)
+            for i, p in enumerate(m["info"]["participants"]):
+                p["puuid"] = f"puuid{i}"
+            return m
+
+        def solo_rank(self, puuid):
+            self.calls.append(("rank", puuid))
+            if puuid == "puuid1":
+                raise macro.RiotError("HTTP 500")
+            return {"tier": None} if puuid == "puuid2" else {"tier": "EMERALD", "division": "II", "lp": 54, "wins": 10, "losses": 5}
+    fake = Ranked()
+    data = macro.build_macro(fake, "EUW1_1", None, None)
+    assert [c for c in fake.calls if c[0] == "rank"] == [("rank", f"puuid{i}") for i in range(10)]
+    assert data["players"][0]["rank"]["tier"] == "EMERALD" and data["players"][2]["rank"] == {"tier": None}
+    assert data["players"][1]["rank"] is None                                      # échec : pas de rang, la page se charge quand même
+    assert "puuid" not in str(data["players"])                                      # l'identifiant ne part pas au navigateur
+
+
+def test_solo_rank_lit_la_file_solo_duo(monkeypatch):
+    import riot_client
+    c = riot_client.RiotClient("RGAPI-test", "euw1")
+    seen = []
+    monkeypatch.setattr(c, "_get", lambda url, params=None: seen.append(url) or [
+        {"queueType": "RANKED_FLEX_SR", "tier": "GOLD", "rank": "I", "leaguePoints": 1},
+        {"queueType": "RANKED_SOLO_5x5", "tier": "DIAMOND", "rank": "IV", "leaguePoints": 12, "wins": 3, "losses": 4}])
+    assert c.solo_rank("abc") == {"tier": "DIAMOND", "division": "IV", "lp": 12, "wins": 3, "losses": 4}
+    assert seen == ["https://euw1.api.riotgames.com/lol/league/v4/entries/by-puuid/abc"]
+    monkeypatch.setattr(c, "_get", lambda url, params=None: None)
+    assert c.solo_rank("abc") == {"tier": None}

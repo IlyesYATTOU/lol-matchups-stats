@@ -143,6 +143,18 @@ class RiotClient:
         """Frames minute par minute (or) et événements (kills) d'une partie."""
         return self._get(self._regional_url(f"/lol/match/v5/matches/{match_id}/timeline"))
 
+    def solo_rank(self, puuid):
+        """Rang solo/duo actuel d'un joueur (1 requête league-v4) : {"tier", "division", "lp", "wins", "losses"}.
+
+        {"tier": None} si le joueur n'est pas classé en solo/duo ; ce n'est PAS le rang qu'il avait pendant la partie.
+        """
+        entries = self._get(self._platform_url(f"/lol/league/v4/entries/by-puuid/{puuid}")) or []
+        for e in entries:
+            if e.get("queueType") == "RANKED_SOLO_5x5":
+                return {"tier": e.get("tier"), "division": e.get("rank"), "lp": e.get("leaguePoints", 0),
+                        "wins": e.get("wins", 0), "losses": e.get("losses", 0)}
+        return {"tier": None}
+
     def check_key(self):
         """Appel léger pour vérifier la clé. Lève RiotAuthError si refusée, RiotError si l'API est injoignable."""
         self._get(self._platform_url("/lol/platform/v3/champion-rotations"))

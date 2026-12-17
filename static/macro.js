@@ -8,6 +8,7 @@
   const SLOT = [[0, 0], [420, 0], [0, 420], [420, 420], [210, 210]];  // décalage pour ne pas empiler les 5 icônes
   const RECALL_COLOR = '#9be7ff';
   const TP_COLOR = '#b36bff';
+  const WALK_SPEED = 450, WALK_DETOUR = 1.15;  // u/s : vitesse de marche généreuse (bottes) ; le trajet réel contourne les murs
   const TP_AFTERGLOW_MS = 6000;  // le cercle violet reste visible un moment après l'arrivée
   const MAX_ZOOM = 8;
   // Cadrages prédéfinis : [x du centre, y du centre (coordonnées du jeu), zoom]
@@ -247,9 +248,17 @@
       const [bx, by] = basePos(p);
       let nodes = original.slice();
       jumpsBy[p.id] = [];
-      for (const r of (recallsBy[p.id] || [])) {
-        const sp = interp(original, r.start);
+      for (const r0 of (recallsBy[p.id] || [])) {
+        const sp = interp(original, r0.start);
         if (!sp) continue;
+        // Départ de la base : ~4 s après le dernier achat, mais si la position connue suivante est trop loin pour être
+        // atteinte à pied depuis ce moment, le joueur est parti plus tôt (jamais avant son dernier achat, qui est certain).
+        const r = { ...r0 }, nxt = original.find(n => n.t > r0.leave);
+        if (nxt) {
+          const walkMs = Math.hypot(nxt.x - bx, nxt.y - by) * WALK_DETOUR / WALK_SPEED * 1000;
+          r.leave = Math.round(Math.max((r0.last_buy ?? r0.leave - 4000) + 500, Math.min(r0.leave, nxt.t - walkMs)));
+        }
+        recallsBy[p.id][recallsBy[p.id].indexOf(r0)] = r;
         nodes = nodes.filter(n => n.t < r.start || n.t > r.leave);
         nodes.push({ t: r.start, x: sp.x, y: sp.y }, { t: r.arrive, x: sp.x, y: sp.y },
                    { t: r.arrive + 1, x: bx, y: by, jump: true }, { t: r.leave, x: bx, y: by });
@@ -315,6 +324,13 @@
       const [bx, by] = basePos(p);
       let nodes = series[p.id] || [];
       for (const d of list) {
+        // Réapparition : formule estimée ; si la position connue suivante est trop loin pour être atteinte à pied depuis ce
+        // moment, le joueur est revenu plus tôt (jamais en dessous de 60 % du temps estimé).
+        const nxt = nodes.find(n => n.t > d.respawn && !n.jump);
+        if (nxt) {
+          const walkMs = Math.hypot(nxt.x - bx, nxt.y - by) * WALK_DETOUR / WALK_SPEED * 1000;
+          d.respawn = Math.round(Math.max(d.t + 0.6 * (d.respawn - d.t), Math.min(d.respawn, nxt.t - walkMs)));
+        }
         nodes = nodes.filter(n => n.t < d.t || n.t > d.respawn);  // la position de l'événement de mort est plus précise qu'une frame voisine
         nodes.push({ t: d.t, x: d.x, y: d.y }, { t: d.t + 1, x: bx, y: by, jump: true }, { t: d.respawn, x: bx, y: by });
         nodes.sort((a, b) => a.t - b.t);
@@ -322,6 +338,90 @@
       }
       series[p.id] = nodes;
     }
+  }
+
+  // Combats : le tueur et les assistants sont à portée de la victime au moment du kill, dont la position est exacte. On ajoute ce
+  // point au trajet s'il est plausible (< 1500 u de la position estimée, vitesse raisonnable avec les points voisins) : la
+  // position est meilleure pendant les combats qu'une simple interpolation entre deux minutes. Reste une estimation (portée des sorts).
+  function routedLength(ax, ay, bx, by) {
+    const r = nav ? routeBetween(ax, ay, bx, by) : null;
+    if (!r || r.length < 2) return Math.hypot(bx - ax, by - ay);
+    let len = 0;
+    for (let m = 1; m < r.length; m++) len += Math.hypot(r[m][0] - r[m - 1][0], r[m][1] - r[m - 1][1]);
+    return len;
+  }
+  const FIGHT_RADIUS = 1500, FIGHT_MAX_SPEED = 550;  // u/s, sur la longueur du trajet routé autour des murs
+  function applyFights() {
+    for (const e of data.events) {
+      if (e.type !== 'kill') continue;
+      for (const pid of [e.killer, ...(e.assists || [])]) {
+        const nodes = series[pid];
+        if (!pid || !nodes) continue;
+        if ((deathsBy[pid] || []).some(d => e.t >= d.t - 1000 && e.t < d.respawn)) continue;
+        if ((recallsBy[pid] || []).some(r => e.t >= r.start - 1000 && e.t <= r.leave)) continue;
+        const cur = interp(nodes, e.t);
+        if (!cur || Math.hypot(cur.x - e.x, cur.y - e.y) > FIGHT_RADIUS) continue;
+        let i = nodes.findIndex(n => n.t >= e.t);
+        if (i <= 0) continue;
+        const prev = nodes[i - 1], next = nodes[i];
+        if (next.jump || prev.jump || next.t === e.t) continue;
+        const sp = (n) => routedLength(n.x, n.y, e.x, e.y) / (Math.abs(n.t - e.t) / 1000 || 1);
+        if (sp(prev) > FIGHT_MAX_SPEED || sp(next) > FIGHT_MAX_SPEED) continue;
+        nodes.splice(i, 0, { t: e.t, x: e.x, y: e.y });
+      }
+    }
+  }
+
+  // Notifications : kills (tueur, assistants en petit, épée, victime), tourelles / inhibiteurs détruits et monstres épiques tués
+  // (qui, quoi). Elles restent FEED_SECONDS secondes en temps réel : la durée suit la vitesse de lecture.
+  const FEED_SECONDS = 9, FEED_MAX = 7;
+  const LANE = { TOP_LANE: 'top', MID_LANE: 'mid', BOT_LANE: 'bot' };
+  const TURRET = { OUTER_TURRET: 'T1', INNER_TURRET: 'T2', BASE_TURRET: 'T3', NEXUS_TURRET: 'Nexus' };
+  const MONSTER = { BARON_NASHOR: 'Baron', RIFTHERALD: 'Héraut', HORDE: 'Larves du Vide', ATAKHAN: 'Atakhan' };
+  const DRAGON = { FIRE_DRAGON: 'infernal', WATER_DRAGON: 'des océans', EARTH_DRAGON: 'des montagnes', AIR_DRAGON: 'des nuages',
+    HEXTECH_DRAGON: 'Hextech', CHEMTECH_DRAGON: 'Chimtech', ELDER_DRAGON: 'ancestral' };
+  let feedKey = '', feedRows = new Map(), feedEvents = [];
+
+  function feedIcon(pid, cls) {
+    const p = data.players.find(q => q.id === pid), box = el('span', `fk ${cls} ${pid ? 't' + teamOf[pid] : 'none'}`);
+    if (!pid || !p) { box.textContent = '⌂'; box.title = 'Tourelle, sbire ou monstre'; return box; }
+    box.title = p.champion;
+    if (p.icon) { const img = el('img'); img.src = p.icon; img.alt = p.champion; box.appendChild(img); } else box.textContent = p.champion.slice(0, 2);
+    return box;
+  }
+  // Ce qui a été détruit / tué : { icon (URL), team (camp de l'objet), label }
+  function feedTarget(e) {
+    const icons = data.icons || {};
+    if (e.type === 'building') {
+      const inhib = e.name === 'INHIBITOR_BUILDING', lane = LANE[e.lane] || '';
+      return { url: icons[(inhib ? 'inhib_' : 'tower_') + e.team], team: e.team,
+               label: inhib ? `Inhibiteur ${lane}`.trim() : `Tourelle ${TURRET[e.tower] || ''} ${lane}`.replace(/\s+/g, ' ').trim() };
+    }
+    const key = monsterIcon(e), name = e.name === 'DRAGON' ? `Dragon ${DRAGON[e.sub] || ''}`.trim() : MONSTER[e.name] || e.name;
+    return { url: key ? icons[key] : null, team: 0, label: name };
+  }
+  function feedRow(e) {
+    const row = el('div', 'kf'), assists = el('span', 'fa');
+    for (const a of e.assists || []) assists.appendChild(feedIcon(a, 'sm'));
+    const sword = (data.icons || {}).kills ? Object.assign(el('img', 'sw'), { src: data.icons.kills, alt: 'a détruit / tué' }) : el('span', 'sw', '⚔');
+    if (e.type === 'kill') { row.append(feedIcon(e.killer, 'lg'), assists, sword, feedIcon(e.victim, 'lg')); return row; }
+    const tg = feedTarget(e), pic = el('span', `fk lg obj ${tg.team ? 't' + tg.team : 'none'}`);
+    if (tg.url) { const img = el('img'); img.src = tg.url; img.alt = tg.label; pic.appendChild(img); } else pic.textContent = '•';
+    row.classList.add('obj');
+    row.append(feedIcon(e.killer, 'lg'), assists, sword, pic, el('span', 'fl', tg.label + (tg.team ? (e.name === 'INHIBITOR_BUILDING' ? ' détruit' : ' détruite') : '')));
+    return row;
+  }
+  function updateFeed() {
+    const box = $('killFeed');
+    if (!data || !$('mFeed').checked) { if (feedKey) { box.replaceChildren(); feedKey = ''; feedRows.clear(); } return; }
+    const life = FEED_SECONDS * 1000 * Math.max(1, Number($('mSpeed').value) || 1);
+    const recent = feedEvents.filter(e => e.t <= t && t < e.t + life).slice(-FEED_MAX);
+    const key = recent.map(e => `${e.t}:${e.type}:${e.victim || e.name || ''}`).join(',');
+    if (key === feedKey) return;
+    feedKey = key;
+    const next = new Map(recent.map(e => { const k = `${e.t}:${e.type}:${e.victim || e.name}:${e.x}`; return [k, feedRows.get(k) || feedRow(e)]; }));
+    feedRows = next;   // les notifications déjà affichées sont conservées (pas d'animation relancée)
+    box.replaceChildren(...next.values());
   }
 
   const mmss = ms => fmt(Math.max(0, ms));
@@ -350,6 +450,8 @@
       grubs: mon.filter(e => e.name === 'HORDE'),
       towers: data.events.filter(e => e.type === 'building' && e.name === 'TOWER_BUILDING'),
     };
+    feedEvents = data.events.filter(e => e.type === 'kill' || (e.type === 'building' && ['TOWER_BUILDING', 'INHIBITOR_BUILDING'].includes(e.name))
+      || (e.type === 'monster' && (MONSTER[e.name] || e.name === 'DRAGON'))).sort((a, b) => a.t - b.t); feedKey = ''; feedRows = new Map();
     killsCredit = data.events.filter(e => e.type === 'kill')
       .map(e => ({ t: e.t, team: e.killer ? teamOf[e.killer] : (teamOf[e.victim] === 100 ? 200 : 100) }));
   }
@@ -648,7 +750,7 @@
 
   function draw() {
     ctx.clearRect(0, 0, W, W);
-    if (data) updateHud();
+    if (data) { updateHud(); updateFeed(); }
     if (mapImg && mapImg.complete && mapImg.naturalWidth) ctx.drawImage(mapImg, view.ox, view.oy, W * view.s, W * view.s);
     else { ctx.fillStyle = '#0b0f14'; ctx.fillRect(0, 0, W, W); }
     if (!data) return;
@@ -769,6 +871,22 @@
     $('mTrails').checked = trailOff.size === 0;
   }
 
+  // Rang solo/duo ACTUEL du joueur (pas celui qu'il avait pendant la partie) : pastille colorée à côté du champion.
+  const TIER = { IRON: ['Fer', 'I'], BRONZE: ['Bronze', 'B'], SILVER: ['Argent', 'S'], GOLD: ['Or', 'G'], PLATINUM: ['Platine', 'P'], EMERALD: ['Émeraude', 'E'],
+    DIAMOND: ['Diamant', 'D'], MASTER: ['Maître', 'M'], GRANDMASTER: ['Grand maître', 'GM'], CHALLENGER: ['Challenger', 'C'] };
+  const DIV = { I: 1, II: 2, III: 3, IV: 4 };
+  function rankBadge(r) {
+    if (!r) return null;
+    const b = el('small', 'rk');
+    if (!r.tier || !TIER[r.tier]) { b.textContent = '—'; b.classList.add('unranked'); b.title = 'Non classé en solo/duo'; return b; }
+    const apex = ['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(r.tier);
+    b.classList.add('t-' + r.tier.toLowerCase());
+    b.textContent = TIER[r.tier][1] + (apex ? '' : DIV[r.division] || '') + ` ${r.lp} LP`;
+    const games = r.wins + r.losses;
+    b.title = `${TIER[r.tier][0]}${apex ? '' : ' ' + r.division}, ${r.lp} LP · solo/duo actuel` + (games ? ` · ${r.wins}V ${r.losses}D (${Math.round(100 * r.wins / games)} %)` : '');
+    return b;
+  }
+
   function playerCard(p, team) {
     const card = el('div', 'pl ' + (team === 100 ? 'blue' : 'red'));
     card.style.setProperty('--team', TEAM_COLOR[team]);
@@ -778,7 +896,8 @@
     if (p.icon) { const img = el('img'); img.src = p.icon; img.alt = p.champion; ico.appendChild(img); }
     const lv = el('span', 'lv', '1'); ico.appendChild(lv);
     const who = el('span', 'who');
-    who.append(el('span', 'nm', p.champion), el('small', '', p.name && (p.tag ? `${p.name}#${p.tag}` : p.name)));
+    const nm = el('span', 'nm', p.champion), rk = rankBadge(p.rank);
+    who.append(rk ? (nm.append(rk), nm) : nm, el('small', '', p.name && (p.tag ? `${p.name}#${p.tag}` : p.name)));
     const spells = el('span', 'pl-spells');
     let smite = null, smiteBase = '', smiteName = '';
     for (const sp of p.spells || []) {
@@ -850,6 +969,7 @@
       for (const a of e.assists || []) (assistsBy[a] ||= []).push(e.t);    }
     applyRecalls();
     applyDeaths();
+    applyFights();
     applyTeleports();
     applyRoutes();
     buildStructures();
@@ -940,6 +1060,7 @@
   $('mZoomOut').addEventListener('click', () => zoomAt(1 / 1.5, W / 2, W / 2));
   $('mEvents').addEventListener('change', draw);
   $('mStructs').addEventListener('change', draw);
+  $('mFeed').addEventListener('change', draw);
   document.addEventListener('keydown', e => {
     if (e.code === 'Space' && data && !['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(document.activeElement.tagName)) {
       e.preventDefault(); setPlaying(!playing);

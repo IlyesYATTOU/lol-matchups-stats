@@ -5,6 +5,8 @@ Source des positions : timeline match-v5 de Riot (1 position par joueur et par m
 """
 import re
 
+from riot_client import RiotAuthError, RiotError
+
 
 # Règles d'apparition des objectifs, en secondes. Valeurs de la saison 2026 relevées dans des guides tiers (Riot ne les
 # publie pas via l'API) : elles changent d'un patch à l'autre, à ajuster ici si besoin. Le navigateur les reçoit telles quelles.
@@ -58,7 +60,7 @@ def detect_recalls(shop_events, deaths):
                 continue
             if any(first - DEATH_WINDOW_MS <= d <= first for d in death_times.get(pid, [])):
                 continue
-            recalls.append({"pid": pid, "start": start, "arrive": arrive, "leave": leave})
+            recalls.append({"pid": pid, "start": start, "arrive": arrive, "leave": leave, "last_buy": last})
             last_leave = leave
     return sorted(recalls, key=lambda r: r["start"])
 
@@ -211,7 +213,7 @@ ICONS = {name: f"{ICON_BASE}{file}.png" for name, file in {
 # Icônes du client (écran de fin de partie) : tourelle, héraut, baron en couleur d'équipe (100 = bleu, 200 = rouge), kills, or.
 _SPELL_ICONS = "https://raw.communitydragon.org/latest/game/data/spells/icons2d/"
 _MH = "https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-match-history/global/default/"
-ICONS.update({"kills": _MH + "kills.png", "coin": _MH + "icon_gold.png"})
+ICONS.update({"kills": _MH + "kills.png", "coin": _MH + "icon_gold.png", "inhib_100": _MH + "inhibitor-100.png", "inhib_200": _MH + "inhibitor-200.png"})
 # Logos de rôle du client (SVG), un par position Riot
 _ROLE = "https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/svg/position-"
 ICONS.update({"role_" + pos: _ROLE + name + "-light.svg" for pos, name in
@@ -250,6 +252,18 @@ def verify(replay, match):
     return {"ok": True, "message": ""}
 
 
+def fetch_rank(client, puuid):
+    """Rang solo/duo actuel (1 requête par joueur) ; None si indisponible : un échec ne doit pas bloquer la visionneuse."""
+    if not puuid:
+        return None
+    try:
+        return client.solo_rank(puuid)
+    except RiotAuthError:
+        raise
+    except RiotError:
+        return None
+
+
 def build_macro(client, match_id, replay=None, assets=None):
     """Appelle Riot (partie + timeline) et renvoie les données de la visionneuse."""
     match = client.match(match_id)
@@ -272,6 +286,7 @@ def build_macro(client, match_id, replay=None, assets=None):
             "id": p["participantId"], "champion": p["championName"], "team": p["teamId"],
             "position": p.get("teamPosition") or "", "win": bool(p["win"]), "icon": icon,
             "name": p.get("riotIdGameName") or p.get("summonerName") or "", "tag": p.get("riotIdTagline") or "",
+            "rank": fetch_rank(client, p.get("puuid")),
         })
 
     frames, events, ults, shop, deaths, death_spots, item_events = [], [], [], [], [], [], []
@@ -304,9 +319,10 @@ def build_macro(client, match_id, replay=None, assets=None):
             xy = ev.get("position")
             if not xy or kind not in ("CHAMPION_KILL", "ELITE_MONSTER_KILL", "BUILDING_KILL"):
                 continue
-            item = {"t": ev["timestamp"], "x": xy["x"], "y": xy["y"], "killer": ev.get("killerId", 0)}
+            item = {"t": ev["timestamp"], "x": xy["x"], "y": xy["y"], "killer": ev.get("killerId", 0),
+                    "assists": ev.get("assistingParticipantIds") or []}
             if kind == "CHAMPION_KILL":
-                item.update(type="kill", victim=ev.get("victimId", 0), assists=ev.get("assistingParticipantIds") or [])
+                item.update(type="kill", victim=ev.get("victimId", 0))
             elif kind == "ELITE_MONSTER_KILL":
                 item.update(type="monster", name=ev.get("monsterType", ""), sub=ev.get("monsterSubType", ""),
                             team=ev.get("killerTeamId", 0))

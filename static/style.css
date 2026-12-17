@@ -140,7 +140,7 @@
 .macro-load button { grid-column: auto; padding: 8px 20px; }
 .viewer { display: grid; grid-template-columns: minmax(0, 1fr) 640px; gap: 20px; margin-top: 16px; align-items: start; }
 .viewer[hidden] { display: none; }
-.map-wrap { aspect-ratio: 1; max-width: 760px; background: #0b0f14; border: 1px solid #22303f; border-radius: 6px; overflow: hidden; }
+.map-wrap { position: relative; aspect-ratio: 1; max-width: 760px; background: #0b0f14; border: 1px solid #22303f; border-radius: 6px; overflow: hidden; }
 .map-wrap canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
 .map-wrap canvas.grabbing { cursor: grabbing; }
 .controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; max-width: 760px; margin-top: 10px; }
@@ -272,3 +272,26 @@ label.inline { flex-direction: row; align-items: center; gap: 6px; }
 .link-danger { grid-column: auto; display: block; margin: 12px auto 0; padding: 4px 8px; background: transparent; color: #8b98a8; font-size: .8rem; font-weight: 400;
   text-decoration: underline; }
 .link-danger:hover { color: #ff8f8f; }
+
+/* rang solo/duo actuel, à côté du nom du champion */
+.pl .nm .rk { margin-left: 6px; padding: 0 5px; border-radius: 4px; font-size: .65rem; font-weight: 700; line-height: 15px; vertical-align: 1px;
+  background: #22303f; color: #9fb0c3; white-space: nowrap; }
+.pl .nm .rk.t-iron { color: #a89b94; } .pl .nm .rk.t-bronze { color: #cd8a5a; } .pl .nm .rk.t-silver { color: #c5d0da; } .pl .nm .rk.t-gold { color: #e5c453; }
+.pl .nm .rk.t-platinum { color: #4fd1c5; } .pl .nm .rk.t-emerald { color: #3ddc84; } .pl .nm .rk.t-diamond { color: #6aa7ff; }
+.pl .nm .rk.t-master { color: #c084fc; } .pl .nm .rk.t-grandmaster { color: #ff6b6b; } .pl .nm .rk.t-challenger { color: #7fe3ff; }
+.pl .nm .rk.unranked { color: #6b7a8c; }
+
+/* fenêtres de kill (en haut à gauche de la carte) : tueur, assistants en petit, épée, victime */
+.kill-feed { position: absolute; top: 8px; left: 8px; z-index: 2; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+.kill-feed .kf { display: flex; align-items: center; gap: 5px; padding: 3px 8px 3px 4px; border-radius: 6px; background: rgba(15,20,25,.86); border: 1px solid rgba(159,176,195,.35);
+  animation: kfIn .25s ease-out; }
+@keyframes kfIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+.kf .fk { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; overflow: hidden; border: 2px solid #3a4d63; background: #1a2330; color: #9fb0c3; font-size: .7rem; flex: none; }
+.kf .fk img { width: 100%; height: 100%; display: block; }
+.kf .fk.lg { width: 30px; height: 30px; } .kf .fk.sm { width: 16px; height: 16px; border-width: 1px; font-size: .45rem; }
+.kf .fk.t100 { border-color: #4aa3ff; } .kf .fk.t200 { border-color: #ff6b6b; }
+.kf .fa { display: inline-flex; gap: 2px; align-items: center; }
+.kf .sw { width: 18px; height: 18px; flex: none; }
+.kf .fl { font-size: .75rem; color: #c9d4e0; white-space: nowrap; }
+.kf .fk.obj { border-radius: 6px; background: #121a24; } .kf .fk.obj img { object-fit: contain; padding: 2px; }
+.kf .fk.none { border-color: #3a4d63; }
