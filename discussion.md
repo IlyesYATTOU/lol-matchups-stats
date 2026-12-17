@@ -112,3 +112,6 @@ Décision (humain) : après l import, la page affiche « Global » (tableaux des
 
 ### 2026-12-16 · claude · Cahier des charges du script de relecture
 Décision (humain) : d'abord le cahier des charges (`docs/cahier-des-charges.md`), pas de code pour le script pour l'instant.
+
+### 2026-12-17 · claude · Cahier des charges du script : camps, wards, besoins par rôle
+`docs/cahier-des-charges.md` : ajout de l'état des camps (fait / pas fait) et de l'emplacement des wards (précisé : la timeline Riot n'a ni position de ward ni événement de camp) ; nouvelle section « Ce que chaque rôle aimerait savoir » (Top, Jungle, Mid, ADC, Support) avec source (Script / Fichier-API / Estimé) et motif ; deux points à vérifier (lecture des camps et des wards camouflées) et deux décisions ouvertes. Le contenu des rôles hors support est une proposition à valider : le cahier était centré sur le support.
