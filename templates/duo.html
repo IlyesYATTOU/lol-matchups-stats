@@ -5,8 +5,7 @@
 <a class="back" href="{{ url_for('tools_2v2', tier=filters.tier, patch=filters.patch or '', platform=filters.platform or '') }}">← Retour aux duos</a>
 
 <div class="duo-head">
-  <img class="ic" src="{{ detail.adc_c.icon }}" alt="">
-  <img class="ic" src="{{ detail.sup_c.icon }}" alt="">
+  {% for c in (detail.adc_c, detail.sup_c) if c.icon %}<img class="ic" src="{{ c.icon }}" alt="">{% endfor %}
   <h1>{{ detail.adc_c.name }} + {{ detail.sup_c.name }}</h1>
   <span class="note">{{ region_label }} · {{ patch_label }}</span>
 </div>

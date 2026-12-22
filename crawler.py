@@ -202,6 +202,8 @@ def main():
         print(f"Base : {db.count_matches(conn)} parties au total")
     except RiotAuthError as exc:
         sys.exit(f"Arrêt : {exc}")
+    except RiotError as exc:
+        sys.exit(f"Erreur Riot : {exc}. Les données déjà récupérées sont sauvegardées, relance pour reprendre.")
     except KeyboardInterrupt:
         print("\nInterrompu. Les données déjà récupérées sont sauvegardées, relance pour reprendre.")
     finally:

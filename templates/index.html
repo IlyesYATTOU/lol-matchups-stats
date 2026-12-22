@@ -11,9 +11,9 @@
   <div class="row" id="crawlForm">
     <label>Joueurs par palier <input type="number" id="cPlayers" min="1" max="300" value="100"></label>
     <label>Parties par joueur <input type="number" id="cMatches" min="1" max="100" value="20"></label>
-    <label class="tiers regions">Régions {% for key, label, _ in all_regions %}<span><input type="checkbox" class="cRegion" value="{{ key }}" {% if key == 'euw1' %}checked{% endif %}> {{ label }}</span>{% endfor %}</label>
-    <label class="tiers">{% for key, label in tiers %}<span><input type="checkbox" class="cTier" value="{{ key }}" checked> {{ label }}</span>{% endfor %}</label>
-    <label class="tiers"><span><input type="checkbox" id="cLast3" checked> Seulement les 3 derniers patchs{% if recent %} ({{ recent|join(', ') }}){% endif %}</span></label>
+    <div class="tiers regions">Régions {% for key, label, _ in all_regions %}<label><input type="checkbox" class="cRegion" value="{{ key }}" {% if key == 'euw1' %}checked{% endif %}> {{ label }}</label>{% endfor %}</div>
+    <div class="tiers">{% for key, label in tiers %}<label><input type="checkbox" class="cTier" value="{{ key }}" checked> {{ label }}</label>{% endfor %}</div>
+    <div class="tiers"><label><input type="checkbox" id="cLast3" checked> Seulement les 3 derniers patchs{% if recent %} ({{ recent|join(', ') }}){% endif %}</label></div>
     <button type="button" id="cStart">Lancer la collecte</button>
     <button type="button" id="cStop" class="stop" hidden>Arrêter</button>
     <button type="button" id="cPurge" class="stop" title="Supprime les parties des patchs plus anciens que les 3 derniers">Purger les anciens patchs</button>
@@ -90,7 +90,7 @@
 
 {% if result is none %}
   {% if total == 0 %}
-    <p class="note">La base est vide. Lance d'abord <code>python crawler.py</code> avec ta clé Riot.</p>
+    <p class="note">La base est vide. Lance une collecte ci-dessus, ou <code>python crawler.py</code> en ligne de commande.</p>
   {% else %}
     <p class="note">{{ total }} parties en base. Choisis tes filtres puis lance la recherche.</p>
   {% endif %}
@@ -145,7 +145,7 @@
                     <td class="player">{% if p.dpm %}<a href="{{ p.dpm }}" target="_blank" rel="noopener noreferrer" title="Profil dpm.lol">{{ p.name }}<span class="note">#{{ p.tag }}</span></a>{% elif p.name %}{{ p.name }}{% else %}<span class="note">—</span>{% endif %}</td>
                     <td>{{ p.role }}</td>
                     {% if p.build is none %}
-                      <td colspan="1" class="note">—</td>
+                      <td class="note">—</td>
                       <td>{{ p.kills }}/{{ p.deaths }}/{{ p.assists }} <span class="note">({{ p.kda }})</span></td>
                       <td>{{ p.cs }}</td>
                       <td class="note">Détails non récupérés : lance une collecte.</td>

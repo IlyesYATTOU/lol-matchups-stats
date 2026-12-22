@@ -33,7 +33,7 @@
   .crawl h2 { margin: 0 0 10px; font-size: 1.1rem; }
   .crawl .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; }
   .crawl label { width: 130px; }
-  .crawl .tiers { flex-direction: row; align-items: center; gap: 10px; width: auto; }
+  .crawl .tiers { display: flex; align-items: center; gap: 10px; font-size: .85rem; color: #9fb0c3; }
   .crawl input[type=number] { padding: 7px; background: #0f1419; color: #e6e6e6; border: 1px solid #2c3a4d; border-radius: 6px; }
   .crawl button { grid-column: auto; padding: 8px 16px; }
   .crawl button.stop { background: #ff6b6b; }
@@ -97,7 +97,7 @@
 .timeline h2 { margin: 0 0 6px; font-size: 1.2rem; }
 
 .crawl .regions { flex-wrap: wrap; max-width: 520px; }
-.crawl .regions span, .crawl .tiers span { white-space: nowrap; }
+.crawl .tiers label { flex-direction: row; align-items: center; width: auto; white-space: nowrap; }
 
 /* ----- navbar ----- */
 .nav { border-bottom: 1px solid #22303f; background: #0f1419; position: sticky; top: 0; z-index: 20; }
