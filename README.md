@@ -127,6 +127,6 @@ captures/            Images de ce README
 
 ## Équipe
 
-Ilhan Lachkar et Ilyes Yattou.
+Ilhan.L et Ilyes Yattou.
 
 Projet non affilié à Riot Games.
