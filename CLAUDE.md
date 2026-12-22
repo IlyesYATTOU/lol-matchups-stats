@@ -11,7 +11,7 @@ python app.py                 # interface sur http://127.0.0.1:5000
 python crawler.py --platform euw1 --players 100 --matches 20   # remplit la base
 ```
 
-Pas de suite de tests pour l'instant. Si tu en ajoutes (pytest), mocke l'API Riot : ne fais jamais d'appel réel dans les tests.
+Tests : `pip install pytest` puis `python -m pytest` (`tests/`). L'API Riot y est toujours mockée : ne fais jamais d'appel réel dans les tests.
 
 ## Architecture
 
@@ -39,7 +39,6 @@ Pas de suite de tests pour l'instant. Si tu en ajoutes (pytest), mocke l'API Rio
 - `lol_stats.db` et `.venv/` ne sont pas versionnés.
 - Toujours passer par `RiotClient` pour parler à Riot (rate limiting, gestion 429/401).
 - Seules les parties ranked solo (queue 420) de plus de 5 min sont conservées.
-- Le dépôt git a sa racine dans `~` (pas dans ce dossier) : ne fais `git add` que de fichiers de `lol_stats/`, jamais `git add -A` ni `git add .` depuis `~`.
 - Nouvel outil = nouvelle page qui étend `base.html`, avec son lien dans la navbar.
 - Interface et commentaires en français, noms de code en anglais.
 
