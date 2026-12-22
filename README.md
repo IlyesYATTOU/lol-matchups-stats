@@ -2,6 +2,8 @@
 
 Application web Flask qui collecte des parties classées de *League of Legends* de niveau Master, Grandmaster et Challenger, puis calcule les statistiques des duos ADC / support.
 
+**Technologies** : Python, Flask, SQLite, JavaScript, API Riot
+
 ## Aperçu
 
 **2v2 Tools** : classement des duos par taux de victoire et par popularité.
