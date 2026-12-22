@@ -88,3 +88,7 @@ Décision : la timeline Riot n'a pas d'événement de rappel. `macro.detect_reca
 Décision : côté navigateur, le joueur reste immobile pendant la canalisation (anneau pulsant + arc de progression), saute à la fontaine à l'arrivée (éclat), sans interpolation ni trait vers la base (traînées échantillonnées, crayon levé aux téléportations), puis repart.
 Non fait : morts/réapparitions (trait droit jusqu'à la base inchangé) ; un rappel interrompu ou sans achat n'est pas détecté.
 Piège de test Node : le contexte canvas factice voit 2 arcs par icône (clip + contour).
+
+### 2026-12-22 · documentation · Captures d'écran du README
+Décision : images dans `captures/`, prises avec des parties simulées et un faux client Riot (aucun appel à l'API Riot).
+Test : `/2v2`, la page de duo et Rofl2Macro (rendu canvas compris) s'affichent dans Chromium sans erreur JavaScript. Toujours pas d'essai avec une vraie partie ni un vrai `.rofl`.

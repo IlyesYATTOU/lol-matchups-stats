@@ -2,6 +2,25 @@
 
 Application web Flask qui collecte des parties classées de *League of Legends* de niveau Master, Grandmaster et Challenger, puis calcule les statistiques des duos ADC / support.
 
+## Aperçu
+
+**2v2 Tools** : classement des duos par taux de victoire et par popularité.
+
+![Classement des duos ADC et support](captures/classement-duos.png)
+
+**Rofl2Macro** : position des dix joueurs, écart d'or et objectifs à chaque instant de la partie.
+
+![Carte animée des déplacements d'une partie](captures/rofl2macro.png)
+
+<details>
+<summary><b>Page de duo</b> : écart d'or, KDA, sorts et objets de Jinx et Lulu</summary>
+
+![Statistiques détaillées du duo Jinx et Lulu](captures/page-duo.png)
+
+</details>
+
+Ces captures utilisent des parties simulées : les statistiques affichées ne sont pas réelles. Les images de *League of Legends* appartiennent à Riot Games, qui n'est pas associé à ce projet.
+
 ## Fonctionnalités
 
 - **2v2 Tools** (`/2v2`) : taux de victoire et durée moyenne des matchups ADC / support, avec filtres par champion, palier et patch
@@ -101,6 +120,7 @@ templates/, static/  Interface
 tests/               Tests
 CLAUDE.md            Conventions de développement
 discussion.md        Journal des décisions de l'équipe
+captures/            Images de ce README
 ```
 
 ## Équipe
