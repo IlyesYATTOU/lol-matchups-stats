@@ -5,7 +5,6 @@ Source des positions : timeline match-v5 de Riot (1 position par joueur et par m
 """
 import re
 
-
 # Règles d'apparition des objectifs, en secondes. Valeurs de la saison 2026 relevées dans des guides tiers (Riot ne les
 # publie pas via l'API) : elles changent d'un patch à l'autre, à ajuster ici si besoin. Le navigateur les reçoit telles quelles.
 RULES = {
@@ -147,6 +146,6 @@ def build_macro(client, match_id, replay=None, assets=None):
     return {
         "match_id": match_id, "duration": match["info"]["gameDuration"],
         "patch": ".".join(match["info"]["gameVersion"].split(".")[:2]),
-        "players": players, "frames": frames, "events": events, "ults": ults, "recalls": detect_recalls(shop, deaths), "rules": RULES,
-        "check": verify(replay, match),
+        "players": players, "frames": frames, "events": events, "ults": ults,
+        "recalls": detect_recalls(shop, deaths), "rules": RULES, "check": verify(replay, match),
     }

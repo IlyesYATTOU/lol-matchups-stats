@@ -10,8 +10,8 @@ from urllib.parse import quote
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 
 import config
-import db
 import crawl_service
+import db
 import ddragon
 import macro
 import rofl
@@ -37,6 +37,11 @@ SLOTS = [
     ("enemy_adc", "ADC ennemi", "BOTTOM"),
     ("enemy_sup", "Support ennemi", "UTILITY"),
 ]
+POSITION_LABEL = {"TOP": "Top", "JUNGLE": "Jungle", "MIDDLE": "Mid", "BOTTOM": "ADC", "UTILITY": "Support"}
+
+DPM_URL = "https://dpm.lol/{name}-{tag}"
+MATCH_ID_RE = re.compile(r"^(?:([A-Za-z]{2,4}\d?)[-_])?(\d{6,12})$")
+READ_LIMIT = 2 * 1024 * 1024  # octets lus au plus au début et à la fin d'un .rofl
 
 
 def read_filters(args):
@@ -76,9 +81,6 @@ def is_authed():
     return False
 
 
-DPM_URL = "https://dpm.lol/{name}-{tag}"
-
-
 def dpm_url(name, tag):
     """Lien vers le profil dpm.lol d'un joueur (None si le Riot ID est inconnu)."""
     if not name:
@@ -116,10 +118,8 @@ def region_options(stored):
     return [(k, PLATFORM_LABELS.get(k, k), 0) for k in sorted(REGION_BY_PLATFORM, key=lambda k: PLATFORM_LABELS.get(k, k))]
 
 
-POSITION_LABEL = {"TOP": "Top", "JUNGLE": "Jungle", "MIDDLE": "Mid", "BOTTOM": "ADC", "UTILITY": "Support"}
-
-
 def _champ(assets, name):
+    """Champion à afficher ; sans Data Dragon, l'identifiant sert de nom et l'icône vaut None."""
     c = assets["champions"].get((name or "").lower())
     return {"id": name, "name": c["name"] if c else (name or "—"), "icon": c["icon"] if c else None}
 
@@ -149,22 +149,18 @@ def decorate_duo_detail(detail, adc, sup):
 def decorate(result):
     """Ajoute icônes et libellés (champions, sorts, items) aux parties à afficher."""
     assets = ddragon.get_assets()
-    champs, items, spells = assets["champions"], assets["items"], assets["spells"]
-
-    def champ(name):
-        c = champs.get((name or "").lower())
-        return {"name": c["name"] if c else (name or "—"), "icon": c["icon"] if c else None}
+    items, spells = assets["items"], assets["spells"]
 
     done = set()  # une partie peut figurer deux fois (une par perspective) et partage alors sa draft
     for m in result["matches"]:
-        m["ally"] = [champ(n) for n in m["ally"]]
-        m["enemy"] = [champ(n) for n in m["enemy"]]
+        m["ally"] = [_champ(assets, n) for n in m["ally"]]
+        m["enemy"] = [_champ(assets, n) for n in m["enemy"]]
         if id(m["draft"]) in done:
             continue
         done.add(id(m["draft"]))
         for players in m["draft"].values():
             for p in players:
-                p.update(champ=champ(p["champion"]), role=POSITION_LABEL.get(p["position"], "—"),
+                p.update(champ=_champ(assets, p["champion"]), role=POSITION_LABEL.get(p["position"], "—"),
                          dpm=dpm_url(p["name"], p["tag"]))
                 p["kda"] = f"{(p['kills'] + p['assists']) / max(p['deaths'], 1):.2f}"
                 if p["build"] is not None:
@@ -240,20 +236,13 @@ def duo(adc, sup):
                                filters["enemy_adc"], filters["enemy_sup"], platform=filters["platform"])
     finally:
         conn.close()
-    assets = ddragon.get_assets()
     detail = decorate_duo_detail(detail, adc, sup)
     return render_template(
         "duo.html", adc=adc, sup=sup, detail=detail, filters=filters, tiers=TIERS, patches=patches,
         patch_label=dict(patches).get(filters["patch"] or "", filters["patch"] or "Tous les patchs"),
-        region_label=PLATFORM_LABELS.get(filters["platform"], "Toutes les régions") if filters["platform"] else "Toutes les régions",
+        region_label=PLATFORM_LABELS.get(filters["platform"], "Toutes les régions"),
         champs=ddragon.get_champions()["champions"],
-        enemy_adc_c=_champ(assets, filters["enemy_adc"]) if filters["enemy_adc"] else None,
-        enemy_sup_c=_champ(assets, filters["enemy_sup"]) if filters["enemy_sup"] else None,
     )
-
-
-MATCH_ID_RE = re.compile(r"^(?:([A-Za-z]{2,4}\d?)[-_])?(\d{6,12})$")
-READ_LIMIT = 2 * 1024 * 1024
 
 
 @app.route("/macro")

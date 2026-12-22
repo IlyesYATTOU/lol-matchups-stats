@@ -1,4 +1,4 @@
-"""Liste des champions jouables via Data Dragon (CDN statique public, sans clé API)."""
+"""Champions, objets, sorts, patchs et minimap via Data Dragon (CDN statique public, sans clé API)."""
 import time
 
 import requests

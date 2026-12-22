@@ -1,7 +1,8 @@
 """Collecte des parties en tâche de fond, pilotée depuis l'interface web.
 
 Un seul job à la fois, sur une ou plusieurs régions traitées l'une après l'autre. Le thread utilise sa propre
-connexion SQLite et un limiteur de débit partagé par tous les clients (la limite est celle de la clé). L'état est lu par /api/crawl/status.
+connexion SQLite et un limiteur de débit partagé par tous les clients (la limite est celle de la clé).
+L'état est lu par /api/crawl/status.
 """
 import threading
 import time

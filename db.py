@@ -61,7 +61,7 @@ def connect(path):
 
 
 def _migrate(conn):
-    """Ajoute aux bases existantes les colonnes de détails (sorts, items)."""
+    """Ajoute aux bases existantes les colonnes introduites après coup (sorts, items, pseudos, dégâts, timeline)."""
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(participants)")}
     for name, typ in (("spell1", "INTEGER"), ("spell2", "INTEGER"), ("items", "TEXT"),
                       ("riot_name", "TEXT"), ("riot_tag", "TEXT"), ("damage", "INTEGER"),
@@ -132,12 +132,13 @@ def insert_match(conn, platform, match_json, seed_rank):
 def matches_missing_details(conn):
     """Parties stockées avant l'ajout des sorts/items/pseudos (les plus récentes d'abord)."""
     return [r[0] for r in conn.execute(
-        "SELECT p.match_id FROM participants p JOIN matches m USING (match_id) WHERE (p.items IS NULL OR p.riot_name IS NULL OR p.damage IS NULL) "
+        "SELECT p.match_id FROM participants p JOIN matches m USING (match_id) "
+        "WHERE p.items IS NULL OR p.riot_name IS NULL OR p.damage IS NULL "
         "GROUP BY p.match_id ORDER BY m.game_creation DESC")]
 
 
 def update_details(conn, match_json):
-    """Complète les participants d'une partie déjà en base avec sorts et items."""
+    """Complète les participants d'une partie déjà en base avec sorts, items, pseudos et dégâts."""
     match_id = match_json["metadata"]["matchId"]
     for p in match_json["info"]["participants"]:
         v = _participant_values(p)
@@ -148,7 +149,7 @@ def update_details(conn, match_json):
 def mark_details_unavailable(conn, match_id):
     """Partie introuvable chez Riot : items vides pour ne pas la redemander à chaque collecte."""
     conn.execute("UPDATE participants SET items = COALESCE(items, ''), riot_name = COALESCE(riot_name, ''), "
-        "riot_tag = COALESCE(riot_tag, ''), damage = COALESCE(damage, -1) WHERE match_id = ?", (match_id,))
+                 "riot_tag = COALESCE(riot_tag, ''), damage = COALESCE(damage, -1) WHERE match_id = ?", (match_id,))
 
 
 def matches_missing_timeline(conn):
@@ -205,17 +206,6 @@ def mark_player_scanned(conn, puuid):
 
 def count_matches(conn):
     return conn.execute("SELECT COUNT(*) FROM matches").fetchone()[0]
-
-
-def champions_by_position(conn):
-    out = {"BOTTOM": [], "UTILITY": []}
-    rows = conn.execute(
-        "SELECT DISTINCT team_position, champion FROM participants "
-        "WHERE team_position IN ('BOTTOM', 'UTILITY') ORDER BY champion"
-    ).fetchall()
-    for r in rows:
-        out[r["team_position"]].append(r["champion"])
-    return out
 
 
 def patch_of(match_json):
@@ -497,7 +487,7 @@ def _role_stats(rows, p):
         pair = tuple(sorted((r[f"{p}_s1"] or 0, r[f"{p}_s2"] or 0)))
         w, g = spells.get(pair, (0, 0))
         spells[pair] = (w + win, g + 1)
-        for item in {int(x) for x in r[f"{p}_items"].split(",")[:6]} - {0}:  # 7e slot = rune de vision
+        for item in {int(x) for x in r[f"{p}_items"].split(",")[:6]} - {0}:  # 7e emplacement = relique (balise)
             w, g = items.get(item, (0, 0))
             items[item] = (w + win, g + 1)
 
@@ -537,7 +527,6 @@ def _timeline_stats(rows):
     # par joueur : [k,d,a] avant 15 min et totaux, nombre de parties
     acc = {w: {"early": [0, 0, 0], "total": [0, 0, 0], "n": 0} for w in ("a", "s", "ea", "es")}
     games = 0
-    i15 = TIMELINE_MINUTES.index(15)
 
     for r in rows:
         curves = [_ints(r[f"{w}_gold"]) for w in ("a", "s", "ea", "es")]
