@@ -1,4 +1,4 @@
-# LoL Stats — Matchups Master+
+# LoL Matchups — Statistiques des duos ADC / support en Master+
 
 Application web Flask qui collecte des parties classées de *League of Legends* de niveau Master, Grandmaster et Challenger, puis calcule les statistiques des duos ADC / support.
 
